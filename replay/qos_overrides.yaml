@@ -1,10 +1,8 @@
-# qos_overrides.yaml -- usado por `ros2 bag play --qos-profile-overrides-path`.
-#
-# /tf_static precisa ser reproduzido como "latched" (transient_local + reliable):
-# e assim que static_transform_publisher/StaticTransformBroadcaster publicam de
-# verdade. Sem isso, `ros2 bag play` pode usar um QoS volatile/best-effort e um
-# subscriber de TF que suba DEPOIS da mensagem ter sido tocada (ex.: o RViz, se
-# aberto depois do replay.sh) nunca recebe base_link->lidar_link / base_link->imu_link.
+# Usado por: ros2 bag play --qos-profile-overrides-path
+# /tf_static reproduzido como "latched" (transient_local + reliable), para que
+# nos que subam depois do inicio do bag (ex.: RViz) recebam base_link->lidar_link.
 /tf_static:
-  durability: transient_local
+  history: keep_last
+  depth: 1
   reliability: reliable
+  durability: transient_local
