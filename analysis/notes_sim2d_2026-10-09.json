@@ -1,0 +1,39 @@
+{
+ "verdict": [
+  {"kind": "ok", "tag": "Validado", "title": "Funciona na lógica", "items": [
+   {"t": "Troca EXPLORE → TRACK", "d": "Todas as corridas montaram a trajetória global ao fechar a volta 1, na primeira tentativa, e passaram a segui-la.", "e": "120/120 corridas · 0 fallbacks para rota local"},
+   {"t": "Contagem de voltas por 12 voltas", "d": "Volta 1 pela volta à largada; voltas 2+ pelo progresso na trajetória global. Nenhum falso fechamento com SLAM. As poucas diferenças são a última volta, cortada quando a corrida termina.", "e": "lc: 38/40 idênticas, 2 diferem só na última volta · atraso médio −0,4 s"},
+   {"t": "Ganho de tempo a partir da volta 2", "d": "Com SLAM funcionando, a volta cai de ~51 s (EXPLORE a 4 m/s) para ~24 s a partir da volta 5, com o perfil de velocidade liberado por volta.", "e": "−53% · 0,03 cone derrubado por volta (SLAM ideal)"},
+   {"t": "Mapa de cones com pose boa", "d": "Associação por posição com voto de cor, média ponderada pela distância e confirmação com 3 detecções. Com a pose no instante da captura, o mapa bate com os cones reais.", "e": "RMSE 0,10 m · precisão 100% · recall 99% · cor 99%"},
+   {"t": "Convenções de eixo", "d": "frames.py concentra as conversões. 9 testes unitários cobrem cone à direita → y negativo, ida e volta, janela da trajetória numa curva à direita, laço do planner global e rearme do detector de volta.", "e": "pytest test/test_conventions.py · 9 passaram"},
+   {"t": "Custo computacional", "d": "Planner local, janela global e mapa somam menos de 1 ms por frame em Python no PC. Sobra margem para os 10 Hz da percepção mesmo no Jetson.", "e": "planner p95 0,4 ms · mapa 0,12 ms"}
+  ]},
+  {"kind": "bad", "tag": "Corrigido hoje", "title": "Furos que quebravam o teste", "items": [
+   {"t": "Cartographer não recebia pontos", "d": "TF do LiDAR em z = 0 com min_z = 0,15: todo cone (z entre −0,55 e −0,22 no frame do Lidar1, a 0,55 m do chão) era descartado. Agora a TF tem x = 0,45, z = 0,55 e o filtro vai de 0,05 a 0,6 m.", "e": "run.sh + fsds_cartographer.lua · diag_check confere"},
+   {"t": "Mundo espelhado", "d": "main.py negava y como se o FSDS fosse NED, mas o FSDS já é ENU. O lidarMatch procurava o cone do lado oposto e os landmarks ficavam fora do frame da nuvem.", "e": "bridge oficial do FSDS não troca sinal"},
+   {"t": "Landmarks com ID por frame", "d": "\"azul_0\" de um frame virava o mesmo landmark que o \"azul_0\" do frame seguinte, gerando restrições erradas no grafo. Agora estão desligados até existir ID persistente.", "e": "use_landmarks = false"},
+   {"t": "Odometria sem deriva", "d": "O ruído era gaussiano somado à pose absoluta (tremor, não deriva). Agora a odometria integra velocidade e yaw-rate com erro de escala e bias.", "e": "odom_mode = drift (padrão)"},
+   {"t": "Carro às cegas após a volta 1", "d": "A rota local congelava no frame do carro e a trajetória global era descartada. Agora existe a máquina de estados com localWindow e o perfil de velocidade chega ao controle.", "e": "core.Mission"},
+   {"t": "Detector de volta perdia voltas", "d": "Com a pose absoluta derivando mais que o raio de 6 m, ele parou de contar: 1 volta detectada em 8 reais no 1º lote. Agora o TRACK conta pelo progresso na trajetória.", "e": "lote final: 38/40 exatas (lc), as outras 2 só na última volta"},
+   {"t": "Latência suja o mapa", "d": "O mapa usava a pose atual para cones capturados 100 ms antes, o que dá 0,4 m a 4 m/s e piora com a velocidade. Agora usa a TF no stamp do PoseArray.", "e": "RMSE v1 0,32 → 0,10 m · fim 0,62 → 0,12 m"},
+   {"t": "Picos de curvatura na linha otimizada", "d": "A projeção radial no corredor embolava os pontos: raio de 0,1 m e freadas para 1,5 m/s. Agora o deslocamento é só na normal, com reamostragem.", "e": "κ máx 10,7 → 0,36 1/m · v mín 1,5 → 4,3 m/s"}
+  ]},
+  {"kind": "todo", "tag": "Em aberto", "title": "O que falta para nível AMZ", "items": [
+   {"t": "Mapa da volta 1 herda a deriva", "d": "Antes do 1º loop closure a pose deriva e o mapa congela essa deriva: o cone visto no início e no fim da volta não coincide. A AMZ congela o mapa já corrigido ao fechar a volta e só localiza depois. Próximo passo: guardar as detecções brutas com stamp e reprojetar com as poses otimizadas do Cartographer ao fechar a volta.", "e": "lc: RMSE v1 0,41 m · AMZ real: 0,23 m"},
+   {"t": "Salto do map→odom no 1º loop closure", "d": "A correção chega de uma vez, em média 0,76 m e até 1,6 m, enquanto o carro já segue a trajetória feita no mapa velho. É onde se concentram os cones derrubados no cenário tipo Cartographer. Reconstruir a trajetória após o 1º loop closure resolve junto com o item anterior.", "e": "lc: 43 dos 73 DOO na volta 2"},
+   {"t": "Sem SLAM o sistema não fecha 12 voltas", "d": "Com a deriva configurada, a odometria pura erra mais de 4 m já na volta 2. Isso confirma que o Cartographer precisa realmente funcionar no FSDS. É a prioridade do teste manual de hoje.", "e": "none: 17/40 completaram · 1001 DOO"},
+   {"t": "Controle em alta velocidade", "d": "A partir de ~11 m/s o afastamento máximo do centro passa de 0,8 m para 1,3–1,4 m e os cones derrubados voltam a subir nas voltas 10–12. Pure pursuit com lookahead ≤ 5 m corta curva. A AMZ usa MPCC e chega a 1,5 g. Assunto com o time de Controle.", "e": "afastamento máx. (p95) v1 0,79 m → v12 1,41 m"},
+   {"t": "Volta 1 lenta", "d": "A volta exploratória a 4 m/s é mais que o dobro da volta rápida. Na FSG 2018 a AMZ fez a volta 1 em 28,9 s contra 28,5 s da melhor. Testar EXPLORE a 6–8 m/s no simulador antes do carro.", "e": "51 s contra 24 s"},
+   {"t": "Stamp nos cones do carro real", "d": "/lidar_node/cones (Float32MultiArray) não tem header, então o mapa no carro herdaria o erro de latência medido aqui. Pedir à Percepção um stamp de captura (PoseArray ou mensagem própria com header).", "e": "+0,2 m de RMSE sem stamp"},
+   {"t": "SLAM baseado em cones", "d": "Cartographer com uma nuvem esparsa de cones ainda não está provado. Se o teste no FSDS mostrar scan matching fraco, o caminho da AMZ é landmark SLAM (FastSLAM 2.0 / grafo com cones). Os IDs persistentes do ConeMapper reprojetado servem de landmark.", "e": "validar com loop_monitor: loop closures e erro map vs GT"}
+  ]}
+ ],
+ "limits": [
+  "O Cartographer não roda aqui. O cenário \"tipo Cartographer\" é um modelo: deriva local de 25% da odometria, e ao rever um trecho uma otimização remove 90% do erro com probabilidade de 0,6 por tentativa. Os cenários sem SLAM e com SLAM ideal dão o pior e o melhor caso.",
+  "O veículo é uma bicicleta cinemática com atraso de esterço e limite de aderência, não o PhysX do FSDS. Os tempos de volta valem como comparação entre cenários, não como previsão do FSDS.",
+  "A percepção é sintética: o YOLO não roda. Ela usa a geometria real do Lidar1 do seu settings.json (32 feixes em ±15° a 0,55 m: vê cones de ~0,9 m a 20 m), FOV de ±55° da ZED_RGB, detecção que cai com a distância, troca de cor, ruído de distância e ângulo, falsos positivos e 1 frame de latência.",
+  "As pistas são laços aleatórios de 140–280 m, com 3,2–4 m de largura e cones a cada 3–4,5 m, não os mapas do FSDS.",
+  "Os tempos de processamento foram medidos em um PC x86. No Jetson, conte com algumas vezes mais."
+ ],
+ "footer": "Lote de 9/10/2026 (LiDAR e câmera do settings.json em uso): 120 corridas × 12 voltas (40 pistas × 3 cenários de SLAM) + 60 corridas de comparação sem stamp nas mesmas pistas. Regere com Tests/analysis/analyze_runs.py e make_dashboard.py."
+}
