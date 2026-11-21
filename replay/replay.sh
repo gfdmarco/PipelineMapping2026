@@ -135,7 +135,7 @@ echo "=== ros2 bag play ($BAG_DIR, rate=$RATE) ==="
 echo "(toca so os topicos crus: cloud_leveler e odom2d geram de novo /mapping/points_level e /mapping/odom_2d)"
 ros2 bag play "$BAG_DIR" --clock --rate "$RATE" \
     --qos-profile-overrides-path "$SCRIPT_DIR/qos_overrides.yaml" \
-    --topics fsdsLidar3D /imu/odometry /imu/data /imu/velocity /imu/nav_sat_fix \
-             /sbg_mock/odom_in_world /gt/odom /gt/cones /lidar_node/cones fsdsCones /tf_static
+    --topics /fsdsLidar3D /imu/odometry /imu/data /imu/velocity /imu/nav_sat_fix \
+             /sbg_mock/odom_in_world /gt/odom /gt/cones /lidar_node/cones /fsdsCones /tf_static
 
 echo "=== bag terminou; encerrando o resto do pipeline ==="
