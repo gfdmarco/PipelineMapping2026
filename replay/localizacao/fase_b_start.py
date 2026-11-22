@@ -4,8 +4,11 @@ inicial exata, depois de o cartographer_node (lua de localizacao) ter
 carregado o mapa_fase_a.pbstream e o bag estar pausado em T3.
 
 Ordem (cada espera com timeout, mensagem clara se falhar):
-  1. espera /clock reportar tempo >= starting_time_ns + T3 (confirma que
-     --start-offset + --start-paused pousaram no lugar certo).
+  1. espera self.get_clock().now() (clock sim, precisa de use_sim_time:=true)
+     reportar tempo >= starting_time_ns + T3 (confirma que --start-offset +
+     --start-paused pousaram no lugar certo). NAO assina /clock diretamente: o
+     ros2 bag play publica /clock best-effort, e uma assinatura RELIABLE (o
+     default) nunca recebe nada -- get_clock() ja usa a QoS certa por dentro.
   2. /trajectory_query{trajectory_id: 0} -> pose do PRIMEIRO no (pose-ancora A;
      trajectory_id 0 esta congelada por -load_frozen_state=true, entao A e fixa).
   3. le pose_trajectory_query de pose_fim_volta3.yaml (pose desejada, frame map,
@@ -23,7 +26,6 @@ import rclpy
 import yaml
 from geometry_msgs.msg import Pose
 from rclpy.node import Node
-from rosgraph_msgs.msg import Clock
 
 from cartographer_ros_msgs.msg import StatusCode
 from cartographer_ros_msgs.srv import StartTrajectory, TrajectoryQuery
@@ -100,15 +102,12 @@ class FaseBStart(Node):
             raise RuntimeError(
                 "parametros pose_yaml/bag_starting_time_ns/configuration_directory obrigatorios")
 
-        self.last_clock_s = None
-        self.create_subscription(Clock, '/clock', self._cb_clock, 10)
-
         self.query_cli = self.create_client(TrajectoryQuery, '/trajectory_query')
         self.start_cli = self.create_client(StartTrajectory, '/start_trajectory')
         self.resume_cli = self.create_client(Resume, '/rosbag2_player/resume')
 
-    def _cb_clock(self, msg):
-        self.last_clock_s = msg.clock.sec + msg.clock.nanosec * 1e-9
+    def _sim_now_s(self):
+        return self.get_clock().now().nanoseconds / 1e9
 
     def _call(self, client, name, request):
         return call_service(self, client, name, request, SERVICE_TIMEOUT_S)
@@ -116,16 +115,15 @@ class FaseBStart(Node):
     def run(self):
         target_s = self.bag_starting_time_ns / 1e9 + self.t3
         self.get_logger().info(
-            f"[fase_b_start] esperando /clock chegar em ~{target_s:.3f} s "
+            f"[fase_b_start] esperando o clock sim chegar em ~{target_s:.3f} s "
             f"(starting_time + T3={self.t3:.3f})")
         wait_condition(
             self,
-            lambda: self.last_clock_s is not None and self.last_clock_s >= target_s - CLOCK_TOLERANCE_S,
-            f"/clock chegar em {target_s:.3f} s (visto por ultimo: "
-            f"{self.last_clock_s if self.last_clock_s is not None else 'nenhum'})",
+            lambda: self._sim_now_s() >= target_s - CLOCK_TOLERANCE_S,
+            f"clock sim chegar em {target_s:.3f} s (visto por ultimo: {self._sim_now_s():.3f})",
             SERVICE_TIMEOUT_S,
         )
-        self.get_logger().info(f"[fase_b_start] /clock = {self.last_clock_s:.3f} s -- ok")
+        self.get_logger().info(f"[fase_b_start] clock sim = {self._sim_now_s():.3f} s -- ok")
 
         qresp = self._call(self.query_cli, '/trajectory_query',
                             TrajectoryQuery.Request(trajectory_id=0))

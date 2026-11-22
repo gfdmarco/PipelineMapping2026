@@ -29,7 +29,16 @@ done
 T3=$(cat "$T3_FILE")
 
 METADATA="$BAG_DIR/metadata.yaml"
-STARTING_TIME_NS=$(grep -A1 "starting_time:" "$METADATA" | grep "nanoseconds_since_epoch" | awk '{print $2}')
+[ -f "$METADATA" ] || { echo "ERRO: $METADATA nao encontrado"; exit 1; }
+# so o starting_time de TOPO (rosbag2_bagfile_information.starting_time) -- o
+# metadata.yaml tambem tem um starting_time POR ARQUIVO em files[], e um grep
+# "starting_time:" simples pega os dois (e concatena os dois valores).
+STARTING_TIME_NS=$(python3 -c "
+import sys, yaml
+with open(sys.argv[1]) as f:
+    d = yaml.safe_load(f)
+print(d['rosbag2_bagfile_information']['starting_time']['nanoseconds_since_epoch'])
+" "$METADATA")
 [ -n "$STARTING_TIME_NS" ] || { echo "ERRO: nao consegui ler starting_time de $METADATA"; exit 1; }
 
 # --- ambiente ROS2: igual ao replay.sh/fase_a.sh ---
@@ -134,8 +143,9 @@ ros2 bag play "$BAG_DIR" --clock --rate 1.0 \
 BAG_PID=$!
 set +m
 
-echo "=== fase_b_start: espera /clock em T3, consulta pose-ancora, start_trajectory, resume ==="
+echo "=== fase_b_start: espera o clock sim em T3, consulta pose-ancora, start_trajectory, resume ==="
 python3 "$SCRIPT_DIR/fase_b_start.py" --ros-args \
+    -p use_sim_time:=true \
     -p pose_yaml:="$POSE_YAML" \
     -p bag_starting_time_ns:="$STARTING_TIME_NS" \
     -p t3:="$T3" \

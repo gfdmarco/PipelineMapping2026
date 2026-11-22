@@ -7,8 +7,11 @@ bag inteiro. Detecta o fim da volta 3 pela pose de ground truth (/gt/odom, mesmo
 criterio geometrico do compare_runs.py: afastou mais de FAR_M da largada, voltou
 a menos de NEAR_M). No 3o cruzamento, nesta ordem:
 
-  1. pausa o ros2 bag play (/rosbag2_player/pause) e guarda o /clock desse
-     instante (congelado, nao muda mais).
+  1. pausa o ros2 bag play (/rosbag2_player/pause) e guarda self.get_clock().now()
+     desse instante (congelado, nao muda mais -- o node roda com
+     use_sim_time:=true, entao isso e o /clock do bag, sem precisar assinar o
+     topico: o /clock do ros2 bag play e best-effort e uma assinatura RELIABLE
+     (o default) nunca recebe nada -- get_clock() ja usa a QoS certa por dentro).
   2. /finish_trajectory (trajectory_id 0).
   3. pose do fim da volta 3 = ULTIMO no de /trajectory_query{trajectory_id: 0}
      (mesmo grafo otimizado que vai pro .pbstream) -- grava em
@@ -32,14 +35,13 @@ import rclpy
 from rclpy.node import Node
 from rclpy.time import Time as RclpyTime
 from nav_msgs.msg import Odometry
-from rosgraph_msgs.msg import Clock
 from tf2_ros import Buffer, TransformListener, TransformException
 
 from cartographer_ros_msgs.msg import StatusCode
 from cartographer_ros_msgs.srv import FinishTrajectory, TrajectoryQuery, WriteState
 from rosbag2_interfaces.srv import Pause
 
-from rcl_timeout_util import TimeoutError_, call_service, wait_condition
+from rcl_timeout_util import TimeoutError_, call_service
 
 FAR_M = 50.0
 NEAR_M = 5.0
@@ -67,18 +69,13 @@ class Lap3Cutover(Node):
         self.away = False
         self.n_crossings = 0
         self.crossed = False
-        self.last_clock_s = None
 
         self.create_subscription(Odometry, '/gt/odom', self.cb_gt, 10)
-        self.create_subscription(Clock, '/clock', self.cb_clock, 10)
 
         self.pause_cli = self.create_client(Pause, '/rosbag2_player/pause')
         self.finish_cli = self.create_client(FinishTrajectory, '/finish_trajectory')
         self.query_cli = self.create_client(TrajectoryQuery, '/trajectory_query')
         self.write_cli = self.create_client(WriteState, '/write_state')
-
-    def cb_clock(self, msg):
-        self.last_clock_s = msg.clock.sec + msg.clock.nanosec * 1e-9
 
     def cb_gt(self, msg):
         if self.crossed:
@@ -114,14 +111,9 @@ class Lap3Cutover(Node):
     def do_cutover(self):
         self.get_logger().info('[lap3_cutover] 3o cruzamento da largada: iniciando cutover')
 
-        # 1) pausa o bag e guarda o /clock (congelado a partir daqui)
+        # 1) pausa o bag e guarda o clock sim (congelado a partir daqui)
         self._call(self.pause_cli, '/rosbag2_player/pause', Pause.Request())
-        try:
-            wait_condition(self, lambda: self.last_clock_s is not None,
-                            "mensagem em /clock", SERVICE_TIMEOUT_S)
-        except TimeoutError_ as e:
-            self._fail(str(e))
-        clock_at_pause = self.last_clock_s
+        clock_at_pause = self.get_clock().now().nanoseconds / 1e9
 
         # 2) finish_trajectory
         self._call(self.finish_cli, '/finish_trajectory',

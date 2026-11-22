@@ -52,15 +52,19 @@ com a causa (ver também `lap3_cutover.log` nessa pasta).
 
 ### Checagem da Fase A antes de ir para a Fase B
 
+A referência para as duas comparações (esta e a do passo 3) é o **replay**
+`~/Mapping2026/runs/replay_20261107_145701_20261121_203941` — não o run ao vivo
+`20261107_145701` (esse continua sendo só a fonte do bag para `fase_a.sh`/`fase_b.sh`).
+
 ```bash
-python3 ../compare_runs.py ~/Mapping2026/runs/20261107_145701 \
+python3 ../compare_runs.py ~/Mapping2026/runs/replay_20261107_145701_20261121_203941 \
     ~/Mapping2026/runs/fase_a_20261107_145701_<ts>
 ```
 
 As voltas 1-3 devem bater dentro de **±0,5 m** de ruído entre si (`err_map_m`
-mediana/p95) com o run de referência — os dois mapeiam igual até aí. Se divergir
-mais que isso, o problema está no mapeamento/congelamento (ANTES da Fase B); vale
-resolver isso primeiro se a Fase B também saír errada.
+mediana/p95) com esse replay de referência — os dois mapeiam igual até aí. Se
+divergir mais que isso, o problema está no mapeamento/congelamento (ANTES da
+Fase B); vale resolver isso primeiro se a Fase B também saír errada.
 
 ## Passo 2 — Fase B
 
@@ -83,14 +87,23 @@ rviz2 -d ~/Mapping2026/Tests/Tests/replay/fsds_replay.rviz --ros-args -p use_sim
 ## Passo 3 — comparar com o replay de referência (voltas 4-17)
 
 ```bash
-python3 compare_fase_b.py ~/Mapping2026/runs/20261107_145701 \
+python3 compare_fase_b.py ~/Mapping2026/runs/replay_20261107_145701_20261121_203941 \
     ~/Mapping2026/runs/fase_b_20261107_145701_<ts>
 ```
 
 Imprime a tabela por volta (4 a 17), lado a lado — referência vs. Fase B:
 `err_map_m` mediana/p95, `err_map_alinhado_m`/`ate_alinhado_mediana_m` finais,
-`map_odom_jump` com `dxy>1m`, `loop_closure`. Critério: os campos devem ficar
-parecidos entre os dois.
+`map_odom_jump` com `dxy>1m`, `loop_closure`.
+
+**Critério nas voltas 13-17**: nesse replay de referência, o `err_map_m` mediana
+sobe para algo entre **6 e 49 m** nessas voltas (o mapa degrada com a otimização
+contínua). O que se espera da Fase B (localização pura, mapa congelado) é
+`err_map_m` mediana **perto de 1 a 1,5 m** nas voltas 13-17 — bem menor que a
+referência. Se a Fase B sair parecida com a referência (também subindo para a
+faixa de 6-49 m), isso significa que a **localização pura NÃO ajudou**: o
+problema não está em continuar otimizando o mapa, está em outro lugar (ex.: a
+nuvem/odometria degradando igual, ou a pose inicial/mapa congelado já carregando
+o mesmo erro).
 
 No final, imprime também `err_map_m` (mediana e máximo) dos primeiros 10 s de
 `loopMonitor.jsonl` da Fase B (a partir de quando o bag é despausado — antes

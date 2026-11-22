@@ -21,7 +21,15 @@ BAG_DIR="$M/runs/$ORIGINAL_RUN_ID/bag"
 
 METADATA="$BAG_DIR/metadata.yaml"
 [ -f "$METADATA" ] || { echo "ERRO: $METADATA nao encontrado"; exit 1; }
-STARTING_TIME_NS=$(grep -A1 "starting_time:" "$METADATA" | grep "nanoseconds_since_epoch" | awk '{print $2}')
+# so o starting_time de TOPO (rosbag2_bagfile_information.starting_time) -- o
+# metadata.yaml tambem tem um starting_time POR ARQUIVO em files[], e um grep
+# "starting_time:" simples pega os dois (e concatena os dois valores).
+STARTING_TIME_NS=$(python3 -c "
+import sys, yaml
+with open(sys.argv[1]) as f:
+    d = yaml.safe_load(f)
+print(d['rosbag2_bagfile_information']['starting_time']['nanoseconds_since_epoch'])
+" "$METADATA")
 [ -n "$STARTING_TIME_NS" ] || { echo "ERRO: nao consegui ler starting_time de $METADATA"; exit 1; }
 
 # --- ambiente ROS2: igual ao replay.sh ---
@@ -109,6 +117,7 @@ python3 "$SCRIPT_DIR/lap3_cutover.py" --ros-args \
     -p out_dir:="$MAPPING_RUN_DIR" \
     -p bag_starting_time_ns:="$STARTING_TIME_NS" \
     > >(tee "$MAPPING_RUN_DIR/lap3_cutover.log") 2>&1 &
+CUTOVER_PID=$!
 
 sleep 2   # da tempo dos nos subirem antes do bag comecar a publicar
 
@@ -121,7 +130,7 @@ BAG_PID=$!
 
 echo "=== esperando o lap3_cutover fechar a volta 3 (sem timeout global -- ele mesmo tem timeout de 20s por passo) ==="
 until [ -f "$MAPPING_RUN_DIR/FASE_A_DONE" ] || [ -f "$MAPPING_RUN_DIR/FASE_A_ERROR" ] \
-      || ! kill -0 "$BAG_PID" 2>/dev/null; do
+      || ! kill -0 "$CUTOVER_PID" 2>/dev/null || ! kill -0 "$BAG_PID" 2>/dev/null; do
   sleep 0.5
 done
 
@@ -130,6 +139,10 @@ if [ -f "$MAPPING_RUN_DIR/FASE_A_ERROR" ]; then
   exit 1
 fi
 if ! [ -f "$MAPPING_RUN_DIR/FASE_A_DONE" ]; then
-  echo "ERRO: o bag terminou (voltas 1-17 inteiras) antes do lap3_cutover fechar a volta 3 -- confira $MAPPING_RUN_DIR/lap3_cutover.log"
+  if ! kill -0 "$CUTOVER_PID" 2>/dev/null; then
+    echo "ERRO: lap3_cutover.py morreu sem deixar sentinela -- confira $MAPPING_RUN_DIR/lap3_cutover.log"
+  else
+    echo "ERRO: o bag terminou (voltas 1-17 inteiras) antes do lap3_cutover fechar a volta 3 -- confira $MAPPING_RUN_DIR/lap3_cutover.log"
+  fi
   exit 1
 fi
