@@ -62,6 +62,7 @@ PATTERNS=(
   "cartographer_occupancy_grid_node"
   "cartographer_node"
   "localizacao/fase_b_start.py"
+  "localizacao/static_tf_replay.py"
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
   "replay/odom_tf_replay.py"
@@ -130,30 +131,42 @@ echo "=== gravando /tracked_pose ==="
 ros2 bag record -o "$MAPPING_RUN_DIR/tracked_pose" /tracked_pose \
     < /dev/null > "$MAPPING_RUN_DIR/tracked_pose_record.log" 2>&1 &
 
+echo "=== static_tf_replay (base_link->lidar_link/imu_link -- /tf_static do bag INTEIRO, "
+echo "    porque --start-offset pula o /tf_static gravado so uma vez no comeco) ==="
+python3 "$SCRIPT_DIR/static_tf_replay.py" --ros-args \
+    -p use_sim_time:=true \
+    -p bag_dir:="$BAG_DIR" \
+    > "$MAPPING_RUN_DIR/static_tf_replay.log" 2>&1 &
+
 sleep 3   # da tempo do cartographer_node carregar o pbstream antes do bag/fase_b_start
 
 echo "=== ros2 bag play ($BAG_DIR, --start-offset $T3, pausado) ==="
+# /tf_static NAO entra nos --topics: com --start-offset ele nunca chegaria de
+# qualquer forma (so existe gravado no comeco do bag) -- quem publica essas TFs
+# na Fase B e o static_tf_replay.py acima, direto do bag inteiro.
 set -m
 ros2 bag play "$BAG_DIR" --clock --rate 1.0 \
     --start-offset "$T3" --start-paused \
     --qos-profile-overrides-path "$REPLAY_DIR/qos_overrides.yaml" \
     --topics /fsdsLidar3D /imu/odometry /imu/data /imu/velocity /imu/nav_sat_fix \
-             /sbg_mock/odom_in_world /gt/odom /gt/cones /lidar_node/cones /fsdsCones /tf_static \
+             /sbg_mock/odom_in_world /gt/odom /gt/cones /lidar_node/cones /fsdsCones \
     < /dev/null > "$MAPPING_RUN_DIR/bag_play.log" 2>&1 &
 BAG_PID=$!
 set +m
 
-echo "=== fase_b_start: espera o clock sim em T3, consulta pose-ancora, start_trajectory, resume ==="
+echo "=== fase_b_start: confere TF estatica, espera o clock sim em T3, consulta pose-ancora, start_trajectory, resume ==="
 python3 "$SCRIPT_DIR/fase_b_start.py" --ros-args \
     -p use_sim_time:=true \
     -p pose_yaml:="$POSE_YAML" \
     -p bag_starting_time_ns:="$STARTING_TIME_NS" \
     -p t3:="$T3" \
     -p configuration_directory:="$SCRIPT_DIR" \
-    -p configuration_basename:=fsds_cartographer_localization.lua
-RC=$?
+    -p configuration_basename:=fsds_cartographer_localization.lua \
+    2>&1 | tee "$MAPPING_RUN_DIR/fase_b_start.log"
+RC=${PIPESTATUS[0]}
 if [ $RC -ne 0 ]; then
-  echo "ERRO: fase_b_start.py falhou (rc=$RC) -- confira $MAPPING_RUN_DIR/cartographer.log"
+  echo "ERRO: fase_b_start.py falhou (rc=$RC) -- confira $MAPPING_RUN_DIR/fase_b_start.log, "
+  echo "  $MAPPING_RUN_DIR/static_tf_replay.log e $MAPPING_RUN_DIR/cartographer.log"
   exit 1
 fi
 

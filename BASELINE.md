@@ -47,3 +47,14 @@ Criado em 2026-11-21 19:20.
 - err_map_alinhado(fim) oscila demais (até 6 m): não usar.
 - Regra: só conta como melhora uma queda maior que 0,5 m na mediana do err_map, consistente em várias voltas.
 - Comparação: python3 replay/compare_runs.py <run_a> <run_b>
+
+## A10 v1: localização pura depois da volta 3 (replay), 22/11
+- Fase A: runs/fase_a_20261107_145701_20261122_011626 (T3 = 231,5 s; voltas 1 a 3 iguais à referência)
+- Fase B: runs/fase_b_20261107_145701_20261122_014626
+- Referência: runs/replay_20261107_145701_20261121_203941
+- err_map mediana, voltas 13 a 17: ref 6,24 / 7,89 / 9,94 / 12,93 / 48,78 m; Fase B 0,79 / 0,94 / 0,81 / 0,87 / 0,72 m.
+- Voltas 4 a 12: iguais à referência dentro do ruído (±0,5 m). p95 das voltas 10 a 17: de 5 a 86 m para 1,5 a 3,2 m.
+- Primeiros 10 s: mediana 1,30 m (a volta 4 tem 1,5 m também na referência; a pose inicial está OK).
+- Pendências: rumo oscilando 2 a 3° entre amostras e mais saltos de map_odom; a troca foi feita numa curva (preferir reta na v2).
+- Bugs corrigidos no caminho: starting_time duplicado, QoS do /clock, /tf_static pulado pelo --start-offset.
+- Decisão: localização pura resolve a degradação das voltas finais. Seguir para a v2 (troca automática no pipeline).

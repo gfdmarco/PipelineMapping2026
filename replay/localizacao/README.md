@@ -30,11 +30,25 @@ alterado, nem o `fsds_cartographer.lua` original.
   posição do PRIMEIRO ponto da volta 1, não pelo fim da volta 3.
 - **`T3` em tempo de gravação do bag**: `/rosbag2_player`'s `--start-offset` conta
   em tempo de gravação (o `/clock` do bag), não no relógio de parede do replay —
-  por isso o `T3` vem do `/clock` no instante exato da pausa, não do `header.stamp`
-  da mensagem de GT que disparou o cruzamento.
-- Toda espera de serviço/condição (serviço aparecer, `/clock` chegar em `T3`) tem
-  timeout de 20 s com mensagem dizendo qual passo falhou — se travar, o terminal
-  vai dizer onde.
+  por isso o `T3` vem do clock sim no instante exato da pausa (`self.get_clock().
+  now()`, não uma assinatura de `/clock`: o `ros2 bag play` publica `/clock`
+  best-effort, e uma assinatura `reliable` — o default do rclpy — nunca recebe
+  nada), não do `header.stamp` da mensagem de GT que disparou o cruzamento.
+- **`/tf_static` com `--start-offset` (Fase B)**: o bag só tem `/tf_static`
+  gravado UMA vez, no início (latched/`transient_local`). Com `--start-offset T3`
+  o `ros2 bag play` pula isso, e o Cartographer nunca recebe
+  `base_link->lidar_link`/`imu_link` e descarta a trajetória inteira. Por isso
+  `fase_b.sh` sobe `static_tf_replay.py`, que lê `/tf_static` do **arquivo do bag
+  inteiro** (via `rosbag2_py`, sem depender do `--start-offset`) e republica com
+  um `StaticTransformBroadcaster` que fica vivo durante toda a Fase B. Antes de
+  despausar, `fase_b_start.py` confirma por TF que essas duas transformações
+  existem (confirmei pela QoS do `metadata.yaml` que `/tf_static` é o único
+  tópico `transient_local` do bag — nenhum outro tópico tem esse problema).
+- Toda espera de serviço/condição (serviço aparecer, clock sim chegar em `T3`,
+  TF estática existir) tem timeout de 20 s com mensagem dizendo qual passo
+  falhou — se travar, o terminal vai dizer onde. A saída de `fase_b_start.py`
+  também vai para `fase_b_start.log` na pasta do run (antes só aparecia no
+  terminal).
 
 ## Passo 1 — Fase A
 

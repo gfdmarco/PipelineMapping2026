@@ -9,15 +9,19 @@ Ordem (cada espera com timeout, mensagem clara se falhar):
      --start-paused pousaram no lugar certo). NAO assina /clock diretamente: o
      ros2 bag play publica /clock best-effort, e uma assinatura RELIABLE (o
      default) nunca recebe nada -- get_clock() ja usa a QoS certa por dentro.
-  2. /trajectory_query{trajectory_id: 0} -> pose do PRIMEIRO no (pose-ancora A;
+  2. confirma por TF que base_link->lidar_link e base_link->imu_link existem
+     (publicadas por static_tf_replay.py, que le /tf_static do bag INTEIRO --
+     com --start-offset o `ros2 bag play` pula essas TFs, gravadas so uma vez
+     no comeco do bag). Sem isso o Cartographer descarta a trajetoria inteira.
+  3. /trajectory_query{trajectory_id: 0} -> pose do PRIMEIRO no (pose-ancora A;
      trajectory_id 0 esta congelada por -load_frozen_state=true, entao A e fixa).
-  3. le pose_trajectory_query de pose_fim_volta3.yaml (pose desejada, frame map,
+  4. le pose_trajectory_query de pose_fim_volta3.yaml (pose desejada, frame map,
      fim da volta 3 -- escrita pela Fase A) -> "desejado".
-  4. relative_pose = inverse(A) * desejado (ver node.cpp/pose_graph_2d.cc: o
+  5. relative_pose = inverse(A) * desejado (ver node.cpp/pose_graph_2d.cc: o
      initial_pose do /start_trajectory e relativo ao PRIMEIRO no da trajetoria
      relative_to_trajectory_id, nao ao frame map direto).
-  5. /start_trajectory com esse relative_pose, relative_to_trajectory_id=0.
-  6. /rosbag2_player/resume.
+  6. /start_trajectory com esse relative_pose, relative_to_trajectory_id=0.
+  7. so agora, com tudo confirmado, /rosbag2_player/resume.
 """
 import sys
 
@@ -26,6 +30,8 @@ import rclpy
 import yaml
 from geometry_msgs.msg import Pose
 from rclpy.node import Node
+from rclpy.time import Time as RclpyTime
+from tf2_ros import Buffer, TransformListener
 
 from cartographer_ros_msgs.msg import StatusCode
 from cartographer_ros_msgs.srv import StartTrajectory, TrajectoryQuery
@@ -102,6 +108,9 @@ class FaseBStart(Node):
             raise RuntimeError(
                 "parametros pose_yaml/bag_starting_time_ns/configuration_directory obrigatorios")
 
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+
         self.query_cli = self.create_client(TrajectoryQuery, '/trajectory_query')
         self.start_cli = self.create_client(StartTrajectory, '/start_trajectory')
         self.resume_cli = self.create_client(Resume, '/rosbag2_player/resume')
@@ -124,6 +133,15 @@ class FaseBStart(Node):
             SERVICE_TIMEOUT_S,
         )
         self.get_logger().info(f"[fase_b_start] clock sim = {self._sim_now_s():.3f} s -- ok")
+
+        for parent, child in (('base_link', 'lidar_link'), ('base_link', 'imu_link')):
+            wait_condition(
+                self,
+                lambda p=parent, c=child: self.tf_buffer.can_transform(p, c, RclpyTime()),
+                f"TF {parent}->{child} existir (static_tf_replay.py subiu e publicou?)",
+                SERVICE_TIMEOUT_S,
+            )
+            self.get_logger().info(f"[fase_b_start] TF {parent}->{child} confirmada")
 
         qresp = self._call(self.query_cli, '/trajectory_query',
                             TrajectoryQuery.Request(trajectory_id=0))
