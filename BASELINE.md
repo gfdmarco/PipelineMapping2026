@@ -36,3 +36,14 @@ Criado em 2026-11-21 19:20.
 - Mapa congelado: 0,08–0,17 m
 - Erro lateral p95: 0,43–0,69 m
 - Falsos fechamentos: ~12%
+
+## Replay (A1), 21/11
+- Replay 1: runs/replay_20261107_145701_20261121_203941
+- Replay 2: runs/replay_20261107_145701_20261121_210613
+- Fila máxima do SLAM global no replay: 7 (original ao vivo: 2660). A falta de CPU não é a causa principal da degradação.
+- Degradação reproduzível: err_map mediana ~6 m na volta 13 e 8 a 17 m nas voltas 14 a 16, nos dois replays.
+- Voltas 17 e 18 caóticas (15 a 49 m): não usar para comparar configurações.
+- Ruído entre replays, voltas 1 a 12: err_map mediana ±0,5 m; p95 ±0,5 m (até 2,5 m nas voltas 10 e 11); ate_alinhado ±0,25 m.
+- err_map_alinhado(fim) oscila demais (até 6 m): não usar.
+- Regra: só conta como melhora uma queda maior que 0,5 m na mediana do err_map, consistente em várias voltas.
+- Comparação: python3 replay/compare_runs.py <run_a> <run_b>
