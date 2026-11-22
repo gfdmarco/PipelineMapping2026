@@ -63,12 +63,18 @@ PATTERNS=(
   "cartographer_node"
   "localizacao/fase_b_start.py"
   "localizacao/static_tf_replay.py"
+  "localizacao/dedup_relay.py"
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
   "replay/odom_tf_replay.py"
   "Tests/loop_monitor.py"
   "ros2 bag record.*tracked_pose"
-  "ros2 bag play.*$ORIGINAL_RUN_ID"
+  # generico (sem ".*$ORIGINAL_RUN_ID"): o BAG_DIR pode ser outro bag que nao o
+  # de origem deste script, e um padrao preso ao ORIGINAL_RUN_ID nao mata o
+  # "ros2 bag play" de um bag diferente -- foi assim que um player ficou vivo e
+  # pausado depois de uma falha, e na execucao seguinte dois "ros2 bag play"
+  # (mesmo node name default rosbag2_player) despausaram juntos.
+  "ros2 bag play"
 )
 kill_pipeline() {
   for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done
@@ -85,11 +91,22 @@ cleanup() {
   trap - EXIT INT TERM
   echo "Encerrando Fase B..."
   kill_pipeline
+  echo "=== Resumo dos dedup_relay (repassadas/descartadas) ==="
+  for f in "$MAPPING_RUN_DIR"/dedup_*.log; do
+    [ -f "$f" ] || continue
+    echo "-- $(basename "$f"):"
+    grep "total:" "$f" | tail -n1
+  done
   echo "Logs, loopMonitor.jsonl e tracked_pose em $MAPPING_RUN_DIR"
 }
 trap cleanup EXIT INT TERM
 
 echo "=== Cartographer (lua de LOCALIZACAO, carregando $PBSTREAM congelado) ==="
+# odom/points2/imu remapeados para os dedup_relay.py (abaixo), nao direto para
+# /mapping/odom_2d, /mapping/points_level, /imu/data: no resume do
+# --start-offset o ros2 bag play pode publicar duas vezes a mensagem mais
+# proxima do ponto de corte (confirmado no bag 20261122_100543), e o
+# Cartographer aborta com carimbo repetido ("data.time > ...->first").
 ros2 run cartographer_ros cartographer_node \
     --configuration_directory "$SCRIPT_DIR" \
     --configuration_basename fsds_cartographer_localization.lua \
@@ -97,9 +114,9 @@ ros2 run cartographer_ros cartographer_node \
     --load_frozen_state=true \
     --start_trajectory_with_default_topics=false \
     --ros-args \
-    --remap odom:=/mapping/odom_2d \
-    --remap points2:=/mapping/points_level \
-    --remap imu:=/imu/data \
+    --remap odom:=/localizacao/odom_2d \
+    --remap points2:=/localizacao/points_level \
+    --remap imu:=/localizacao/imu \
     -p use_sim_time:=true \
     > "$MAPPING_RUN_DIR/cartographer.log" 2>&1 &
 
@@ -137,6 +154,20 @@ python3 "$SCRIPT_DIR/static_tf_replay.py" --ros-args \
     -p use_sim_time:=true \
     -p bag_dir:="$BAG_DIR" \
     > "$MAPPING_RUN_DIR/static_tf_replay.log" 2>&1 &
+
+echo "=== dedup_relay x3 (descartam mensagem duplicada no resume do --start-offset) ==="
+python3 "$SCRIPT_DIR/dedup_relay.py" --ros-args -p use_sim_time:=true \
+    -p in_topic:=/mapping/odom_2d -p out_topic:=/localizacao/odom_2d \
+    -p msg_type:=Odometry -p depth:=50 \
+    > "$MAPPING_RUN_DIR/dedup_odom.log" 2>&1 &
+python3 "$SCRIPT_DIR/dedup_relay.py" --ros-args -p use_sim_time:=true \
+    -p in_topic:=/imu/data -p out_topic:=/localizacao/imu \
+    -p msg_type:=Imu -p depth:=50 \
+    > "$MAPPING_RUN_DIR/dedup_imu.log" 2>&1 &
+python3 "$SCRIPT_DIR/dedup_relay.py" --ros-args -p use_sim_time:=true \
+    -p in_topic:=/mapping/points_level -p out_topic:=/localizacao/points_level \
+    -p msg_type:=PointCloud2 -p depth:=10 \
+    > "$MAPPING_RUN_DIR/dedup_points_level.log" 2>&1 &
 
 sleep 3   # da tempo do cartographer_node carregar o pbstream antes do bag/fase_b_start
 

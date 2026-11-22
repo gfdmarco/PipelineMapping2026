@@ -13,16 +13,29 @@ Ordem (cada espera com timeout, mensagem clara se falhar):
      (publicadas por static_tf_replay.py, que le /tf_static do bag INTEIRO --
      com --start-offset o `ros2 bag play` pula essas TFs, gravadas so uma vez
      no comeco do bag). Sem isso o Cartographer descarta a trajetoria inteira.
-  3. /trajectory_query{trajectory_id: 0} -> pose do PRIMEIRO no (pose-ancora A;
+  3. confirma que os tres dedup_relay.py estao prontos: cada um assinando o
+     seu topico de origem (/mapping/odom_2d, /imu/data, /mapping/points_level)
+     E publicando o seu /localizacao/* (ver dedup_relay.py). NAO confirma o
+     cartographer_node assinando ainda -- com
+     -start_trajectory_with_default_topics=false ele so cria essas assinaturas
+     DENTRO do /start_trajectory (AddTrajectory), ou seja, so depois do passo 7;
+     exigir isso antes travava sempre (visto ao rodar: timeout em
+     "/localizacao/odom_2d ter publicador e assinante").
+  4. /trajectory_query{trajectory_id: 0} -> pose do PRIMEIRO no (pose-ancora A;
      trajectory_id 0 esta congelada por -load_frozen_state=true, entao A e fixa).
-  4. le pose_trajectory_query de pose_fim_volta3.yaml (pose desejada, frame map,
+  5. le pose_trajectory_query de pose_fim_volta3.yaml (pose desejada, frame map,
      fim da volta 3 -- escrita pela Fase A) -> "desejado".
-  5. relative_pose = inverse(A) * desejado (ver node.cpp/pose_graph_2d.cc: o
+  6. relative_pose = inverse(A) * desejado (ver node.cpp/pose_graph_2d.cc: o
      initial_pose do /start_trajectory e relativo ao PRIMEIRO no da trajetoria
      relative_to_trajectory_id, nao ao frame map direto).
-  6. /start_trajectory com esse relative_pose, relative_to_trajectory_id=0.
-  7. so agora, com tudo confirmado, /rosbag2_player/resume.
+  7. /start_trajectory com esse relative_pose, relative_to_trajectory_id=0.
+  8. SO DEPOIS do start_trajectory: confirma que o cartographer_node assinou
+     os tres /localizacao/* (agora sim ele tem assinante -- a trajetoria 1 foi
+     criada no passo 7).
+  9. so agora, com tudo confirmado, /rosbag2_player/resume.
 """
+import os
+import re
 import sys
 
 import numpy as np
@@ -41,6 +54,14 @@ from rcl_timeout_util import TimeoutError_, call_service, wait_condition
 
 SERVICE_TIMEOUT_S = 20.0
 CLOCK_TOLERANCE_S = 0.5   # mensagens do bag sao discretas; nao da pra bater T3 exato
+
+# (topico de origem, topico que o dedup_relay.py publica e o cartographer_node
+# assina) -- mesmos tres pares que o fase_b.sh sobe.
+DEDUP_TOPICS = (
+    ('/mapping/odom_2d', '/localizacao/odom_2d'),
+    ('/imu/data', '/localizacao/imu'),
+    ('/mapping/points_level', '/localizacao/points_level'),
+)
 
 
 def quat_mul(q1, q2):
@@ -87,6 +108,19 @@ def yaml_pose_to_arrays(d):
     o = d['orientation']
     quat = np.array([o['x'], o['y'], o['z'], o['w']])
     return pos, quat
+
+
+def lua_use_imu_data(lua_path):
+    """TRAJECTORY_BUILDER_2D.use_imu_data do lua (ultima atribuicao, como o lua
+    faz) -- default True (igual ao default do proprio cartographer,
+    trajectory_builder_2d.lua) se o arquivo nao sobrescrever."""
+    with open(lua_path) as fh:
+        text = fh.read()
+    matches = re.findall(
+        r'TRAJECTORY_BUILDER_2D\.use_imu_data\s*=\s*(true|false)', text)
+    if not matches:
+        return True
+    return matches[-1] == 'true'
 
 
 class FaseBStart(Node):
@@ -143,6 +177,17 @@ class FaseBStart(Node):
             )
             self.get_logger().info(f"[fase_b_start] TF {parent}->{child} confirmada")
 
+        for in_topic, out_topic in DEDUP_TOPICS:
+            wait_condition(
+                self,
+                lambda i=in_topic, o=out_topic: (self.count_subscribers(i) >= 1
+                                                   and self.count_publishers(o) >= 1),
+                f"dedup_relay.py pronto ({in_topic} -> {out_topic}: assinando a "
+                f"origem e publicando o destino)",
+                SERVICE_TIMEOUT_S,
+            )
+            self.get_logger().info(f"[fase_b_start] dedup_relay {in_topic} -> {out_topic} pronto")
+
         qresp = self._call(self.query_cli, '/trajectory_query',
                             TrajectoryQuery.Request(trajectory_id=0))
         if not qresp.trajectory:
@@ -176,6 +221,30 @@ class FaseBStart(Node):
             raise TimeoutError_(f"/start_trajectory falhou: {sresp.status.message}")
         self.get_logger().info(
             f"[fase_b_start] /start_trajectory ok -- nova trajectory_id={sresp.trajectory_id}")
+
+        # So agora o cartographer_node tem assinante nos /localizacao/* --
+        # com -start_trajectory_with_default_topics=false ele cria essas
+        # assinaturas dentro do AddTrajectory() do /start_trajectory, nao antes.
+        # So exige /localizacao/imu se o lua realmente usa IMU
+        # (TRAJECTORY_BUILDER_2D.use_imu_data); com use_imu_data=false (o caso
+        # do fsds_cartographer_localization.lua) o cartographer_node nunca
+        # assina "imu", e esperar por isso travava sempre.
+        lua_path = os.path.join(self.config_dir, self.config_basename)
+        uses_imu = lua_use_imu_data(lua_path)
+        self.get_logger().info(
+            f"[fase_b_start] {lua_path}: use_imu_data={uses_imu}")
+        for _in_topic, out_topic in DEDUP_TOPICS:
+            if out_topic == '/localizacao/imu' and not uses_imu:
+                self.get_logger().info(
+                    f"[fase_b_start] use_imu_data=false -- nao espero assinante em {out_topic}")
+                continue
+            wait_condition(
+                self,
+                lambda o=out_topic: self.count_subscribers(o) >= 1,
+                f"cartographer_node assinar {out_topic} (depois do /start_trajectory)",
+                SERVICE_TIMEOUT_S,
+            )
+            self.get_logger().info(f"[fase_b_start] cartographer_node assinando {out_topic}")
 
         self._call(self.resume_cli, '/rosbag2_player/resume', Resume.Request())
         self.get_logger().info("[fase_b_start] /rosbag2_player/resume ok -- Fase B tocando")

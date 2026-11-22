@@ -56,7 +56,12 @@ PATTERNS=(
   "autonomous_vehicle.cloud_leveler"
   "replay/odom_tf_replay.py"
   "Tests/loop_monitor.py"
-  "ros2 bag play.*$ORIGINAL_RUN_ID"
+  # generico (sem ".*$ORIGINAL_RUN_ID"): o BAG_DIR pode ser outro bag que nao o
+  # de origem deste script, e um padrao preso ao ORIGINAL_RUN_ID nao mata o
+  # "ros2 bag play" de um bag diferente -- foi assim que um player ficou vivo e
+  # pausado depois de uma falha, e na execucao seguinte dois "ros2 bag play"
+  # (mesmo node name default rosbag2_player) despausaram juntos.
+  "ros2 bag play"
 )
 kill_pipeline() {
   for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done

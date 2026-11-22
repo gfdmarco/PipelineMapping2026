@@ -44,10 +44,25 @@ alterado, nem o `fsds_cartographer.lua` original.
   despausar, `fase_b_start.py` confirma por TF que essas duas transformações
   existem (confirmei pela QoS do `metadata.yaml` que `/tf_static` é o único
   tópico `transient_local` do bag — nenhum outro tópico tem esse problema).
+- **Mensagem duplicada no resume do bag (Fase B)**: na transição
+  `--start-offset` (pausado) → `/rosbag2_player/resume`, o `ros2 bag play` pode
+  publicar duas vezes a mensagem mais próxima do ponto de corte `T3` (confirmado
+  lendo o bag `20261122_100543` inteiro direto do arquivo via `rosbag2_py`: sem
+  nenhuma duplicata gravada — ela nasce em tempo real, no replay). O Cartographer
+  aborta com `Check failed: data.time > ...->first` nesse caso. `dedup_relay.py`
+  fica entre `/mapping/odom_2d`/`/imu/data`/`/mapping/points_level` e o
+  Cartographer (remapeado para `/localizacao/odom_2d`/`/localizacao/imu`/
+  `/localizacao/points_level`), descartando qualquer mensagem com `header.stamp`
+  menor ou igual ao último repassado. `odom2d.py`/`cloud_leveler.py` não são
+  alterados — continuam publicando em `/mapping/*` como sempre; só o que o
+  Cartographer assina na Fase B passa pelos relays. `fase_b_start.py` confirma
+  que os três tópicos `/localizacao/*` têm publicador e assinante antes do
+  `/start_trajectory`.
 - Toda espera de serviço/condição (serviço aparecer, clock sim chegar em `T3`,
-  TF estática existir) tem timeout de 20 s com mensagem dizendo qual passo
-  falhou — se travar, o terminal vai dizer onde. A saída de `fase_b_start.py`
-  também vai para `fase_b_start.log` na pasta do run (antes só aparecia no
+  TF estática existir, dedup relays com publicador/assinante) tem timeout de
+  20 s com mensagem dizendo qual passo falhou — se travar, o terminal vai dizer
+  onde. A saída de `fase_b_start.py` também vai para `fase_b_start.log` na
+  pasta do run (antes só aparecia no
   terminal).
 
 ## Passo 1 — Fase A

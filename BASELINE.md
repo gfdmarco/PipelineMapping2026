@@ -58,3 +58,13 @@ Criado em 2026-11-21 19:20.
 - Pendências: rumo oscilando 2 a 3° entre amostras e mais saltos de map_odom; a troca foi feita numa curva (preferir reta na v2).
 - Bugs corrigidos no caminho: starting_time duplicado, QoS do /clock, /tf_static pulado pelo --start-offset.
 - Decisão: localização pura resolve a degradação das voltas finais. Seguir para a v2 (troca automática no pipeline).
+
+## Etapa 3: segundo bag e A10 v1 repetida, 22/11
+- Bag 2: runs/20261122_100543 (MAX_SPEED 5 m/s, 18 voltas de 75 a 84 s, 133 DOO; ao vivo, fila máxima 10328).
+- Referência: runs/replay_20261122_100543_ref. Fase A: runs/fase_a_20261122_100543 (T3 = 252,9 s). Fase B: runs/fase_b_20261122_100543.
+- Replay de referência: degrada a partir da volta 9 (2,1 m), chega a 12 a 15 m nas voltas 13 e 14 e a 64 a 76 m nas voltas 15 a 17.
+- Fase B: 0,49 a 0,74 m nas voltas 4 a 17; p95 de até 1,52 m; primeiros 10 s com 0,68 m.
+- A degradação começa por volta de 700 s de dados nos dois bags (volta 13 a 52 s/volta; volta 9 a 78 s/volta): depende do tamanho do grafo, não do número da volta.
+- Velocidade menor não reduziu os cones derrubados (133 a 5 m/s contra 115 a 12 m/s): a causa é a trajetória (Etapa 4).
+- Bugs corrigidos: duplicata no resume do --start-offset (dedup_relay), ordem das esperas no fase_b_start, players do bag que sobravam após uma falha.
+- Decisão: A10 v1 validada em 2 bags. Seguir para a 3B (v2 no pipeline).
