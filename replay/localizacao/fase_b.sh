@@ -1,0 +1,152 @@
+#!/bin/bash
+# fase_b.sh -- A10 v1, Fase B: carrega o mapa_fase_a.pbstream em localizacao
+# pura (pure_localization_trimmer), toca o bag pausado exatamente em T3, chama
+# /start_trajectory com a pose exata do fim da volta 3, e so depois despausa.
+#
+# Uso:
+#   ./fase_b.sh <pasta_da_fase_a> [pasta_do_bag]
+#   (pasta_da_fase_a = o runs/fase_a_20261107_145701_<ts> que o fase_a.sh gerou)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPLAY_DIR="$(dirname "$SCRIPT_DIR")"
+TESTS_DIR="$(dirname "$REPLAY_DIR")"
+M=~/Mapping2026
+PIPE="$M/Pipeline/src/autonomous_vehicle"
+ORIGINAL_RUN_ID=20261107_145701
+
+[ $# -ge 1 ] || { echo "Uso: $0 <pasta_da_fase_a> [pasta_do_bag]"; exit 1; }
+FASE_A_DIR="$1"
+BAG_DIR="$M/runs/$ORIGINAL_RUN_ID/bag"
+[ $# -ge 2 ] && BAG_DIR="$2"
+
+POSE_YAML="$FASE_A_DIR/pose_fim_volta3.yaml"
+T3_FILE="$FASE_A_DIR/t3_offset.txt"
+PBSTREAM="$FASE_A_DIR/mapa_fase_a.pbstream"
+for f in "$POSE_YAML" "$T3_FILE" "$PBSTREAM"; do
+  [ -f "$f" ] || { echo "ERRO: $f nao encontrado (rode fase_a.sh primeiro)"; exit 1; }
+done
+[ -d "$BAG_DIR" ] || { echo "ERRO: bag nao encontrado em $BAG_DIR"; exit 1; }
+T3=$(cat "$T3_FILE")
+
+METADATA="$BAG_DIR/metadata.yaml"
+STARTING_TIME_NS=$(grep -A1 "starting_time:" "$METADATA" | grep "nanoseconds_since_epoch" | awk '{print $2}')
+[ -n "$STARTING_TIME_NS" ] || { echo "ERRO: nao consegui ler starting_time de $METADATA"; exit 1; }
+
+# --- ambiente ROS2: igual ao replay.sh/fase_a.sh ---
+ROS_SETUP=/opt/ros/humble/setup.bash
+SLAM_SETUP="$M/SLAM/SLAM/install/setup.bash"
+if [ -z "$ROS_DISTRO" ]; then
+  [ -f "$ROS_SETUP" ] || { echo "ERRO: $ROS_SETUP nao encontrado"; exit 1; }
+  source "$ROS_SETUP"
+fi
+[ -f "$SLAM_SETUP" ] || { echo "ERRO: $SLAM_SETUP nao encontrado (rode colcon build em ~/Mapping2026/SLAM/SLAM)"; exit 1; }
+source "$SLAM_SETUP"
+echo "=== ROS2 $ROS_DISTRO + workspace SLAM carregados ==="
+
+export MAPPING_RUN_DIR="$M/runs/fase_b_${ORIGINAL_RUN_ID}_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$MAPPING_RUN_DIR"
+cp "$SCRIPT_DIR/fsds_cartographer_localization.lua" "$MAPPING_RUN_DIR/"
+echo "=== RUN_DIR da Fase B: $MAPPING_RUN_DIR ==="
+echo "=== Fase A: $FASE_A_DIR (T3=$T3 s) -- bag: $BAG_DIR ==="
+
+PATTERNS=(
+  "cartographer_occupancy_grid_node"
+  "cartographer_node"
+  "localizacao/fase_b_start.py"
+  "autonomous_vehicle.odom2d"
+  "autonomous_vehicle.cloud_leveler"
+  "replay/odom_tf_replay.py"
+  "Tests/loop_monitor.py"
+  "ros2 bag record.*tracked_pose"
+  "ros2 bag play.*$ORIGINAL_RUN_ID"
+)
+kill_pipeline() {
+  for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done
+  sleep 2
+  for p in "${PATTERNS[@]}"; do pkill -KILL -f "$p" 2>/dev/null; done
+}
+
+echo "=== Encerrando sobras de Fases B anteriores ==="
+LEFT=0
+for p in "${PATTERNS[@]}"; do pgrep -f "$p" >/dev/null && LEFT=1; done
+[ $LEFT = 1 ] && { kill_pipeline; echo "(sobras encerradas)"; }
+
+cleanup() {
+  trap - EXIT INT TERM
+  echo "Encerrando Fase B..."
+  kill_pipeline
+  echo "Logs, loopMonitor.jsonl e tracked_pose em $MAPPING_RUN_DIR"
+}
+trap cleanup EXIT INT TERM
+
+echo "=== Cartographer (lua de LOCALIZACAO, carregando $PBSTREAM congelado) ==="
+ros2 run cartographer_ros cartographer_node \
+    --configuration_directory "$SCRIPT_DIR" \
+    --configuration_basename fsds_cartographer_localization.lua \
+    --load_state_filename "$PBSTREAM" \
+    --load_frozen_state=true \
+    --start_trajectory_with_default_topics=false \
+    --ros-args \
+    --remap odom:=/mapping/odom_2d \
+    --remap points2:=/mapping/points_level \
+    --remap imu:=/imu/data \
+    -p use_sim_time:=true \
+    > "$MAPPING_RUN_DIR/cartographer.log" 2>&1 &
+
+echo "=== odom_tf_replay ==="
+python3 "$REPLAY_DIR/odom_tf_replay.py" --ros-args -p use_sim_time:=true \
+    > "$MAPPING_RUN_DIR/odom_tf_replay.log" 2>&1 &
+
+echo "=== odom2d ==="
+PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.odom2d import main; main()" \
+    --ros-args -p use_sim_time:=true \
+    > "$MAPPING_RUN_DIR/odom2d.log" 2>&1 &
+
+echo "=== cloud_leveler ==="
+PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler import main; main()" \
+    --ros-args -p in_topic:=fsdsLidar3D -p lidar_z:=0.55 -p use_sim_time:=true \
+    > "$MAPPING_RUN_DIR/cloud_leveler.log" 2>&1 &
+
+echo "=== cartographer_occupancy_grid_node (/map) ==="
+ros2 run cartographer_ros cartographer_occupancy_grid_node \
+    --resolution 0.05 \
+    --ros-args -p use_sim_time:=true \
+    > "$MAPPING_RUN_DIR/occupancy_grid.log" 2>&1 &
+
+echo "=== loop_monitor ==="
+python3 "$TESTS_DIR/loop_monitor.py" --ros-args -p use_sim_time:=true \
+    > >(tee "$MAPPING_RUN_DIR/loop_monitor.log") 2>&1 &
+
+echo "=== gravando /tracked_pose ==="
+ros2 bag record -o "$MAPPING_RUN_DIR/tracked_pose" /tracked_pose \
+    < /dev/null > "$MAPPING_RUN_DIR/tracked_pose_record.log" 2>&1 &
+
+sleep 3   # da tempo do cartographer_node carregar o pbstream antes do bag/fase_b_start
+
+echo "=== ros2 bag play ($BAG_DIR, --start-offset $T3, pausado) ==="
+set -m
+ros2 bag play "$BAG_DIR" --clock --rate 1.0 \
+    --start-offset "$T3" --start-paused \
+    --qos-profile-overrides-path "$REPLAY_DIR/qos_overrides.yaml" \
+    --topics /fsdsLidar3D /imu/odometry /imu/data /imu/velocity /imu/nav_sat_fix \
+             /sbg_mock/odom_in_world /gt/odom /gt/cones /lidar_node/cones /fsdsCones /tf_static \
+    < /dev/null > "$MAPPING_RUN_DIR/bag_play.log" 2>&1 &
+BAG_PID=$!
+set +m
+
+echo "=== fase_b_start: espera /clock em T3, consulta pose-ancora, start_trajectory, resume ==="
+python3 "$SCRIPT_DIR/fase_b_start.py" --ros-args \
+    -p pose_yaml:="$POSE_YAML" \
+    -p bag_starting_time_ns:="$STARTING_TIME_NS" \
+    -p t3:="$T3" \
+    -p configuration_directory:="$SCRIPT_DIR" \
+    -p configuration_basename:=fsds_cartographer_localization.lua
+RC=$?
+if [ $RC -ne 0 ]; then
+  echo "ERRO: fase_b_start.py falhou (rc=$RC) -- confira $MAPPING_RUN_DIR/cartographer.log"
+  exit 1
+fi
+
+echo "=== Fase B tocando (despausada) -- aguardando o bag terminar ==="
+wait "$BAG_PID"
+echo "=== bag da Fase B terminou ==="

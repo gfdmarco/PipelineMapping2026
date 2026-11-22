@@ -1,0 +1,104 @@
+# A10 v1 — localização pura do Cartographer depois da volta 3 (duas fases)
+
+Isola a **localização pura**: mapeia normalmente até o fim da volta 3, congela
+esse mapa (`.pbstream`, `pure_localization_trimmer`), e testa se o Cartographer
+se localiza dali até o fim (voltas 4-17) **sem mais construir mapa**, a partir de
+uma pose inicial exata. Usa o replay de `Tests/Tests/replay/` como base — nada ali
+(`replay.sh`, `qos_overrides.yaml`, `compare_runs.py`, `odom_tf_replay.py`) é
+alterado, nem o `fsds_cartographer.lua` original.
+
+## Por que duas fases e os detalhes de tempo/pose importam
+
+- **`fsds_cartographer_localization.lua`** é uma CÓPIA completa do original (não
+  um `include` — o `cartographer_node` só aceita um diretório extra de busca além
+  da instalação do Cartographer), com `TRAJECTORY_BUILDER.pure_localization_trimmer
+  = {max_submaps_to_keep = 3}` e `publish_tracked_pose = true` acrescentados.
+- **Pausa exata na volta 3 (Fase A)**: `lap3_cutover.py` detecta o fim da volta 3
+  pela pose de ground truth, pausa o `ros2 bag play` (`/rosbag2_player/pause`) ANTES
+  de qualquer serviço do Cartographer, e só então faz `finish_trajectory` →
+  `trajectory_query` (pose) → `write_state` → calcula `T3`. Assim pose, mapa salvo
+  e `T3` vêm do mesmo instante congelado.
+- **Pose inicial exata (Fase B)**: o `/start_trajectory` do `cartographer_ros` tem
+  um detalhe não documentado — o campo `initial_pose` do request é relativo à pose
+  do **primeiro nó** da trajetória 0 (`relative_to_trajectory_id`), não ao frame
+  `map` direto, por causa de um timestamp interno sempre zerado
+  (`cartographer_ros/node.cpp:581-620` + `pose_graph_2d.cc:1050-1129`). Por isso
+  `fase_b_start.py` consulta essa pose-âncora via `/trajectory_query` (a trajetória
+  0 está congelada — `-load_frozen_state=true` — então essa pose-âncora é fixa) e
+  compõe `relative_pose = inverse(ancora) * pose_desejada` antes de chamar
+  `/start_trajectory`. Sem essa composição, a pose inicial sairia deslocada pela
+  posição do PRIMEIRO ponto da volta 1, não pelo fim da volta 3.
+- **`T3` em tempo de gravação do bag**: `/rosbag2_player`'s `--start-offset` conta
+  em tempo de gravação (o `/clock` do bag), não no relógio de parede do replay —
+  por isso o `T3` vem do `/clock` no instante exato da pausa, não do `header.stamp`
+  da mensagem de GT que disparou o cruzamento.
+- Toda espera de serviço/condição (serviço aparecer, `/clock` chegar em `T3`) tem
+  timeout de 20 s com mensagem dizendo qual passo falhou — se travar, o terminal
+  vai dizer onde.
+
+## Passo 1 — Fase A
+
+```bash
+cd ~/Mapping2026/Tests/Tests/replay/localizacao
+./fase_a.sh
+```
+
+Cria `~/Mapping2026/runs/fase_a_20261107_145701_<ts>/` com `mapa_fase_a.pbstream`,
+`pose_fim_volta3.yaml` (`pose_trajectory_query` — a que a Fase B usa — e
+`pose_tf_lookup`, só para comparação; a diferença entre as duas vem anotada no
+próprio arquivo), `t3_offset.txt` e `loopMonitor.jsonl` (voltas 1-3). Se o
+`lap3_cutover.py` estourar algum timeout, o script imprime "FASE A FALHOU: ..."
+com a causa (ver também `lap3_cutover.log` nessa pasta).
+
+### Checagem da Fase A antes de ir para a Fase B
+
+```bash
+python3 ../compare_runs.py ~/Mapping2026/runs/20261107_145701 \
+    ~/Mapping2026/runs/fase_a_20261107_145701_<ts>
+```
+
+As voltas 1-3 devem bater dentro de **±0,5 m** de ruído entre si (`err_map_m`
+mediana/p95) com o run de referência — os dois mapeiam igual até aí. Se divergir
+mais que isso, o problema está no mapeamento/congelamento (ANTES da Fase B); vale
+resolver isso primeiro se a Fase B também saír errada.
+
+## Passo 2 — Fase B
+
+```bash
+./fase_b.sh ~/Mapping2026/runs/fase_a_20261107_145701_<ts>
+```
+
+(segundo argumento opcional para usar outro bag; default é o bag original). Cria
+`~/Mapping2026/runs/fase_b_20261107_145701_<ts>/` com `loopMonitor.jsonl`
+(voltas 4-17), `tracked_pose/` (bag só com `/tracked_pose`) e os `.log` de cada nó.
+Se `fase_b_start.py` falhar (timeout em algum passo), o script imprime o erro e
+sai — nesse caso o bag fica pausado e os nós sobem; `Ctrl+C` encerra tudo.
+
+Abra o RViz se quiser acompanhar (mesmo `fsds_replay.rviz` do replay normal, já
+tem `/map`):
+```bash
+rviz2 -d ~/Mapping2026/Tests/Tests/replay/fsds_replay.rviz --ros-args -p use_sim_time:=true
+```
+
+## Passo 3 — comparar com o replay de referência (voltas 4-17)
+
+```bash
+python3 compare_fase_b.py ~/Mapping2026/runs/20261107_145701 \
+    ~/Mapping2026/runs/fase_b_20261107_145701_<ts>
+```
+
+Imprime a tabela por volta (4 a 17), lado a lado — referência vs. Fase B:
+`err_map_m` mediana/p95, `err_map_alinhado_m`/`ate_alinhado_mediana_m` finais,
+`map_odom_jump` com `dxy>1m`, `loop_closure`. Critério: os campos devem ficar
+parecidos entre os dois.
+
+No final, imprime também `err_map_m` (mediana e máximo) dos primeiros 10 s de
+`loopMonitor.jsonl` da Fase B (a partir de quando o bag é despausado — antes
+disso não há TF/GT novos para comparar). Esperado **< 1 m**; se vier maior, o
+problema é na pose inicial (reveja `pose_fim_volta3.yaml` e os logs de
+`fase_b_start.py`/`cartographer.log` da Fase B).
+
+## Não roda nada automaticamente
+
+Não executo `fase_a.sh`, `fase_b.sh`, o RViz nem `compare_fase_b.py` — os comandos
+acima são para você rodar nos seus terminais.
