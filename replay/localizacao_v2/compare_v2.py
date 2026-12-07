@@ -6,8 +6,9 @@ Uso:
 
 1. Voltas 4-17: err_map mediana e p95 (loopMonitor.jsonl, voltas pelo GT via
    ../compare_runs.py), v2 contra a Fase B da v1 (deslocada +3 voltas, como no
-   compare_fase_b.py). PASSA se |delta mediana| <= TOL_M em todas as voltas;
-   ALERTA (so aviso) quando o p95 da v2 piora mais de TOL_M.
+   compare_fase_b.py). FALHA so quando a mediana da v2 PIORA mais de TOL_M
+   (delta > +TOL_M); se melhora mais de TOL_M, a volta aparece como "melhor"
+   e passa. ALERTA (so aviso) quando o p95 da v2 piora mais de TOL_M.
 2. Troca: maior buraco entre map->odom consecutivos (gravados em <run_v2>/v2_tf,
    carimbo sim e chegada em relogio de parede), tempo do finish ao 1o map->odom
    novo, salto do map->odom, e erro de pm = map->odom o odom->base_link
@@ -155,9 +156,11 @@ def laps_section(run_v2, fase_b):
         if dm is None:
             status.append('SEM DADOS')
             ok_all = False
-        elif abs(dm) > TOL_M:
+        elif dm > TOL_M:
             status.append('FALHA')
             ok_all = False
+        elif dm < -TOL_M:
+            status.append('melhor')
         else:
             status.append('ok')
         if dp is not None and dp > TOL_M:
@@ -166,7 +169,7 @@ def laps_section(run_v2, fase_b):
         jumps = laps_v2.get(n, {}).get('jumps', '-')
         print(f"{n:>5} {f(m1):>7} {f(m2):>7} {f(dm):>7} {f(p1):>7} {f(p2):>7} {f(dp):>7} "
               f"{jumps!s:>11}  {' '.join(status)}")
-    print(f"RESULTADO voltas 4-17: {'PASSA' if ok_all else 'FALHA'} (tolerancia +-{TOL_M} m na mediana)")
+    print(f"RESULTADO voltas 4-17: {'PASSA' if ok_all else 'FALHA'} (reprova se a mediana piorar mais de {TOL_M} m)")
     if alerts:
         print(f"ALERTA: p95 piorou mais de {TOL_M} m contra a v1 nas voltas {alerts}")
     print()

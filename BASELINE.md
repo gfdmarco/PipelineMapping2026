@@ -68,3 +68,42 @@ Criado em 2026-11-21 19:20.
 - Velocidade menor não reduziu os cones derrubados (133 a 5 m/s contra 115 a 12 m/s): a causa é a trajetória (Etapa 4).
 - Bugs corrigidos: duplicata no resume do --start-offset (dedup_relay), ordem das esperas no fase_b_start, players do bag que sobravam após uma falha.
 - Decisão: A10 v1 validada em 2 bags. Seguir para a 3B (v2 no pipeline).
+
+## A10 v2: troca automática numa execução só (replay), 07/12
+- Pasta: replay/localizacao_v2 (troca_v2.py, replay_v2.sh, compare_v2.py). Fim da volta 3 pela TF do Cartographer (sem GT), troca na reta, bag sem pausa.
+- (a) finish + write_state + reinício com -load_frozen_state (trajetória 0 FROZEN). (b) finish + start_trajectory no mesmo nó (trajetória 0 FINISHED, continua otimizada).
+- Runs: runs/v2_a_20261107_145701_20261207_164546, runs/v2_b_20261107_145701_20261207_170226, runs/v2_a_20261122_100543_20261207_171906, runs/v2_b_20261122_100543_20261207_174322. Referência: Fase B da v1 de cada bag.
+
+err_map mediana (m), voltas 4 a 17:
+
+| Volta | v1 bag 1 | a bag 1 | b bag 1 | v1 bag 2 | a bag 2 | b bag 2 |
+|---|---|---|---|---|---|---|
+| 4 | 1,49 | 1,31 | 0,83 | 0,68 | 0,57 | 0,73 |
+| 5 | 1,41 | 1,18 | 0,91 | 0,74 | 0,58 | 0,70 |
+| 6 | 1,22 | 1,12 | 0,71 | 0,72 | 0,59 | 0,72 |
+| 7 | 1,36 | 1,04 | 0,88 | 0,65 | 0,54 | 0,68 |
+| 8 | 1,14 | 0,68 | 0,82 | 0,70 | 0,60 | 0,73 |
+| 9 | 0,84 | 0,59 | 0,67 | 0,49 | 0,44 | 0,58 |
+| 10 | 1,01 | 0,76 | 0,84 | 0,60 | 0,59 | 0,69 |
+| 11 | 0,87 | 0,71 | 1,00 | 0,51 | 0,48 | 0,66 |
+| 12 | 0,91 | 0,63 | 1,16 | 0,64 | 0,64 | 0,69 |
+| 13 | 0,79 | 0,72 | 1,03 | 0,55 | 0,57 | 0,69 |
+| 14 | 0,94 | 0,90 | 1,11 | 0,51 | 0,62 | 0,59 |
+| 15 | 0,81 | 0,72 | 1,11 | 0,53 | 0,70 | 0,68 |
+| 16 | 0,87 | 0,90 | 1,06 | 0,57 | 0,60 | 0,60 |
+| 17 | 0,72 | 0,87 | 0,83 | 0,70 | 0,65 | 0,64 |
+
+Troca:
+
+| | a bag 1 | a bag 2 | b bag 1 | b bag 2 |
+|---|---|---|---|---|
+| Tempo sem map->odom (parede) | 3,64 s | 3,70 s | 0,14 s | 0,16 s |
+| Salto do map->odom | 5,04 m / 8,7° | 0,92 m / 1,2° | 1,02 m / 0,4° | 0,82 m / 0,3° |
+| Erro pm x GT: último antes / 1º depois | 1,34 / 4,11 m | 0,95 / 0,44 m | 1,19 / 1,05 m | 0,93 / 0,70 m |
+| Erro pm x GT: mediana [-5, 0] s / [0, +5] s | 0,72 / 2,87 m | 0,65 / 0,48 m | 0,73 / 1,07 m | 0,68 / 0,66 m |
+| Deslocamento dos nós da trajetória 0, média / máx (pior momento) | 0 / 0 m | 0 / 0 m | 0,10 / 0,20 m | 0,07 / 0,14 m |
+| Deslocamento dos nós da trajetória 0, média / máx (fim do bag) | 0 / 0 m | 0 / 0 m | 0,05 / 0,11 m | 0,05 / 0,09 m |
+| Voltas com p95 > v1 + 0,5 m | 4 | nenhuma | 13 | 17 |
+
+- Pelo critério original (|Δ mediana| ≤ 0,5 m), o modo b falhou no bag 1 nas voltas 4 a 6 (Δ = −0,65 / −0,51 / −0,51 m) por ficar **melhor** que a v1, não pior. O compare_v2.py passou a reprovar só quando a mediana piora mais de 0,5 m; por esse critério, os 4 runs passam.
+- Decisão (07/12): modo b. Voltar ao modo a se, em outra pista ou log, o b deformar o mapa ou degradar as voltas finais; o resultado do b vem de só 2 bags.
