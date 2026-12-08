@@ -1,6 +1,6 @@
 # mapping_cartographer
 
-Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS). Depois da 3ª volta, o Cartographer passa sozinho para localização pura.
+Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS). Com a opção `--localizacao`, o Cartographer passa sozinho para localização pura depois da 3ª volta. Sem ela, continua mapeando até o fim.
 
 Hoje tudo roda no simulador **FSDS**, com uma INS simulada (`sbg_mock.py`) que publica os mesmos tópicos e TFs do driver do SBG Ellipse2-D do carro. A integração no carro real fica para 2027.
 
@@ -16,24 +16,25 @@ Todos os números são do [`docs/BASELINE.md`](docs/BASELINE.md). Cada linha é 
 
 ### Localização: sem e com a troca para localização pura
 
-| Run | Condição | Voltas | Erro de pose nas voltas 13 a 17 (mediana por volta, alinhado) | Fila máxima do SLAM global | Cones derrubados (referee) |
-|---|---|---|---|---|---|
-| `20261107_145701` | sem localização pura | 17 (+ volta 18) | 18–25 m (degrada a partir da volta 11) | 2660 | 110 nas 17 voltas |
-| `20261207_224554` | `--localizacao` (troca automática depois da volta 3) | 17 | 0,38–0,66 m | 2 (da volta 4 à 17) | 18 nas 17 voltas |
+| Run | Pista | Condição | Voltas | Erro de pose nas voltas 13 a 17 (mediana por volta, alinhado) | Fila máxima do SLAM global | Cones derrubados (referee) |
+|---|---|---|---|---|---|---|
+| `20261107_145701` | TrainingMap | sem localização pura | 17 (+ volta 18) | 18–25 m (degrada a partir da volta 11) | 2660 | 110 nas 17 voltas |
+| `20261207_224554` | TrainingMap | `--localizacao` (troca automática depois da volta 3) | 17 | 0,38–0,66 m | 2 (da volta 4 à 17) | 18 nas 17 voltas |
 
 O run `20261107_145701` teve 115 cones derrubados no total, contando a volta 18.
 
 ### Mapa de cones
 
-As duas métricas abaixo **não são a mesma** e não se comparam entre si:
-- **Erro mediano:** o valor que o BASELINE registra para o mapa de cones congelado do `20261107_145701`.
-- **RMSE** (`tests/replay/refaz_mapa.py --snapshot N`): raiz do erro quadrático médio no último `map_snapshot` do run. Conta só os cones confirmados, com ICP em dois passos (3,0 m e depois 1,0 m) e pareamento a 1,0 m.
+RMSE do último `map_snapshot` de cada run, medido com `tests/replay/refaz_mapa.py --snapshot N --live <run>`. Conta só os cones confirmados, com ICP em dois passos (3,0 m e depois 1,0 m) e pareamento a 1,0 m.
 
-| Run | Pista | Condição | Voltas | Cones no mapa | Erro mediano | RMSE | Derrubados (referee) |
-|---|---|---|---|---|---|---|---|
-| `20261107_145701` | – | sem localização pura | 17 (+ volta 18) | 196/196 | 0,10–0,11 m | – | 115 no run |
-| `20261208_141655` | CompetitionDayMap1 | `--localizacao`, memória de cones | 5 | 174 de 174, 0 duplicados | – | 0,083 m | 8 |
-| `20261208_142237` | TrainingMap | `--localizacao`, memória de cones | 6 | 196, 0 duplicados | – | 0,108 m | 4 |
+| Run | Pista | Condição | Voltas | Cones do GT no mapa | Duplicados | Cones sem par no GT | RMSE | Derrubados (referee) |
+|---|---|---|---|---|---|---|---|---|
+| `20261107_145701` | TrainingMap | sem localização pura | 17 (+ volta 18) | 196 de 196 | 0 | 2 | 0,083 m | 115 no run |
+| `20261207_224554` | TrainingMap | `--localizacao` | 17 | 196 de 196 | 10 | 1 | 0,361 m | 18 |
+| `20261208_141655` | CompetitionDayMap1 | `--localizacao`, memória de cones | 5 | 174 de 174 | 0 | – | 0,083 m | 8 |
+| `20261208_142237` | TrainingMap | `--localizacao`, memória de cones | 6 | 196 confirmados | 0 | – | 0,108 m | 4 |
+
+Os duplicados do `20261207_224554` foram corrigidos em 08/12 (commit `5812828`, reproject forçado nas voltas 1 a 3 e depois do congelamento). Os 6 runs de 08/12 com a correção tiveram 0 duplicados.
 
 Para comparar: no run `20261208_133029` (CompetitionDayMap1, 2 voltas, sem a memória de cones), o mapa ficou com 118 de 174 cones e RMSE de 0,362 m, e 27 cones foram derrubados.
 
