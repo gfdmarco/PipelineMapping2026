@@ -1,0 +1,70 @@
+# Parametros do sbg_mock.py. As chaves driver/odometry/output sao EXATAMENTE as
+# do sbg_ros2_driver (config/sbg_device_uart_default.yaml): copie para ca o
+# bloco do YAML do carro (~/ros2_ins/... no Jetson) e o mock passa a se
+# comportar como o carro vai se comportar. O bloco mock.* so existe aqui.
+#
+# CONFIGURACAO QUE O PIPELINE PRECISA NO CARRO (e que o mock assume):
+#   output.ros_standard: true   (senao nao existe nenhum /imu/*)
+#   output.use_enu: true        (com false o driver DESLIGA os topicos /imu/*)
+#   odometry.enable: true, odometry.publishTf: true
+#   odometry.initFrameId: "utm" (NUNCA "map": o driver publica uma TF ESTATICA
+#       initFrameId->odom com o easting/northing UTM -- centenas de km --, que
+#       briga com o map->odom do Cartographer; um no que sobe depois do
+#       Cartographer chegaria a ver o carro a milhares de km por alguns ms.
+#       Com "utm" o odom fica com dois pais, mas o tf2 (Foxy e Humble) fica
+#       com o ultimo que chegou -- o map->odom, a 200 Hz -- e o pior caso e uma
+#       consulta falhar por alguns ms ao subir um no.)
+#   TF estatica base_link -> output.frame_id (montagem da IMU): o Cartographer
+#       precisa dela porque o child_frame_id do /imu/odometry e o frame da IMU.
+#       A TF odom->base_link do driver e a pose do PONTO DE SAIDA da INS (a
+#       propria IMU, salvo lever arm de saida configurado no sbgCenter), entao
+#       no carro essa estatica deve ser identidade -- ou o ponto de saida deve
+#       ser configurado no base_link.
+/**:
+  ros__parameters:
+    driver:
+      frequency: 400
+    odometry:
+      enable: true
+      publishTf: true
+      odomFrameId: "odom"
+      baseFrameId: "base_link"
+      initFrameId: "utm"
+    output:
+      ros_standard: true
+      use_enu: true
+      frame_id: "imu_link"
+      gps_frame_id: "gps_link"
+      # "ros" (default do driver) = carimbo na chegada ao PC;
+      # "ins_unix" = horario da medida, pelo UTC do GNSS (recomendado no carro)
+      time_reference: "ros"
+
+    mock:
+      error_model: "ins"            # ins | drift (antigo) | gt
+      output_rate_hz: 50.0          # o FSDS so tem estado novo a ~35 Hz
+      # 'ros' no carro = medida + latencia da INS/serial (alguns ms). O mock usa o
+      # horario de captura do FSDS + este valor (o atraso da consulta ao FSDS
+      # NAO e da INS e deformava o SLAM). Hipotese: ~4 ms de serial a 230400 baud.
+      device_latency_ms: 5.0
+      nav_position_delay_s: 5.0     # sem /imu/odometry e sem TF antes disso
+      track_heading_deg: 0.0        # rumo verdadeiro do eixo x do FSDS (0 = leste, 90 = norte)
+      origin_lat: -22.8184          # Unicamp -> zona UTM 23, convergencia ~ +0.8 grau
+      origin_lon: -47.0647
+      origin_alt: 600.0
+      attitude_3d: true
+      seed: -1
+      # Ellipse2-D, datasheet SBG (firmware v2.x, RMS, GNSS single point, terrestre)
+      pos_sigma_h_m: 1.2
+      pos_sigma_v_m: 1.5
+      roll_pitch_sigma_deg: 0.1
+      heading_sigma_deg: 0.2
+      gyro_bias_dph: 8.0
+      gyro_arw_dpsh: 0.18
+      acc_bias_ug: 14.0
+      acc_noise_ug_rthz: 57.0
+      # hipoteses (nao estao no datasheet)
+      pos_tau_s: 60.0
+      pos_smooth_s: 10.0
+      pos_smooth_v_s: 15.0
+      att_tau_s: 30.0
+      imu_bias_tau_s: 300.0

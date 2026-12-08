@@ -1,8 +1,5 @@
 """Remocao de chao por plano ajustado a cada nuvem (sem ROS, testavel offline).
 
-(Copia de simulator_comunication/ground_filter.py: o bridge usa para a
-percepcao interna, o cloud_leveler usa para o Cartographer -- no FSDS e no carro.)
-
 Por que: o Lidar1 do FSDS tem 4 feixes (-5..+5 graus) a 0.55 m; os dois de
 baixo batem no chao a ~6 m e ~19 m. Quando o carro arfa (acelera/freia) ou o
 terreno inclina, 0.3-0.5 grau ja levanta o chao a 19 m em 10-15 cm -- e esses

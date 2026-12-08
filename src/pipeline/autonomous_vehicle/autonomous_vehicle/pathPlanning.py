@@ -2,7 +2,7 @@ import numpy as np
 from scipy.spatial import Delaunay, QhullError
 import matplotlib.pyplot as plt
 
-# Class ids do modelo YOLO 16_01.pt:
+# Class ids do modelo YOLO best.pt (antes 16_01.pt):
 # 0 = blue_cone (esquerda), 1 = yellow_cone (direita),
 # 2 = large_orange_cone, 3 = orange_cone
 BLUE_ID = 0
