@@ -483,5 +483,5 @@ if (D.fsds_checks.length) {
     el('td', { class: 'num', text: c.imu_check ? f(c.imu_check.acc_z_mean, 2) : '–' }), el('td', { class: 'num', text: pct(c.slam_has_map_tf_frac) }), el('td', { text: c.color_map_suspect ? 'sim' : 'não' })]));
   t.append(b);
 }
-$('foot').textContent = D.notes.footer || 'Gerado por Tests/analysis/make_dashboard.py a partir da telemetria JSONL.';
+$('foot').textContent = D.notes.footer || 'Gerado por tests/analysis/make_dashboard.py a partir da telemetria JSONL.';
 </script>

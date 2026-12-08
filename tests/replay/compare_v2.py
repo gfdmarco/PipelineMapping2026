@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""compare_v2.py -- mede um replay_v2 (A10 v2) e compara com a Fase B da v1.
+"""compare_v2.py -- mede um rodar_replay_localizacao.sh (A10 v2) e compara com a Fase B da v1.
 
 Uso:
   python3 compare_v2.py <run_v2> <fase_b_v1> <pasta_do_bag>
 
 1. Voltas 4-17: err_map mediana e p95 (loopMonitor.jsonl, voltas pelo GT via
-   ../compare_runs.py), v2 contra a Fase B da v1 (deslocada +3 voltas, como no
+   compare_runs.py), v2 contra a Fase B da v1 (deslocada +3 voltas, como no
    compare_fase_b.py). FALHA so quando a mediana da v2 PIORA mais de TOL_M
    (delta > +TOL_M); se melhora mais de TOL_M, a volta aparece como "melhor"
    e passa. ALERTA (so aviso) quando o p95 da v2 piora mais de TOL_M.
@@ -30,7 +30,7 @@ from rclpy.serialization import deserialize_message
 from nav_msgs.msg import Odometry
 from tf2_msgs.msg import TFMessage
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # compare_runs.py, mesma pasta
 import compare_runs as cr  # noqa: E402
 
 TOL_M = 0.5

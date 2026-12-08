@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""salva_nos.py -- salva os nos da trajetoria 0 depois da troca do replay_v2.
+"""salva_nos.py -- salva os nos da trajetoria 0 depois da troca do rodar_replay_localizacao.sh.
 
 Espera o V2_SWITCH_DONE na pasta do run, aguarda 30 s de tempo do BAG (/clock,
 use_sim_time ligado aqui mesmo), chama /trajectory_query (trajectory_id=0) e
 grava <run>/nos_traj0.json com t, x, y, yaw (t = header.stamp, yaw como no
 CarNode._on_trajectory). Para com erro se aparecer V2_ERROR ou BAG_ENDED antes.
 
-Uso (num 2o terminal, logo depois de iniciar o replay_v2.sh):
+Uso (num 2o terminal, logo depois de iniciar o rodar_replay_localizacao.sh):
   python3 salva_nos.py [pasta_do_run]
-Sem argumento: espera aparecer uma pasta ~/Mapping2026/runs/v2_b_20261207_222014_*
+Sem argumento: espera aparecer uma pasta <raiz>/runs/v2_b_20261207_222014_*
 sem BAG_ENDED e sem nos_traj0.json, criada ha menos de 2 min (a mais nova).
-Precisa do ROS (humble) e do workspace SLAM carregados (cartographer_ros_msgs).
+Precisa do ROS (humble) carregado (cartographer_ros_msgs vem do apt).
 """
 import glob
 import json
@@ -26,11 +26,25 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from cartographer_ros_msgs.srv import TrajectoryQuery
 
-M = os.path.expanduser('~/Mapping2026')
-sys.path.insert(0, os.path.join(M, 'Pipeline/src/autonomous_vehicle'))
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+sys.path.insert(0, os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle'))
 from autonomous_vehicle.frames import yaw_from_quat  # noqa: E402
 
-PATTERN = os.path.join(M, 'runs', 'v2_b_20261207_222014_*')
+PATTERN = os.path.join(ROOT, 'runs', 'v2_b_20261207_222014_*')
 MAX_AGE_S = 120.0
 WAIT_BAG_S = 30.0
 CALL_TIMEOUT_S = 10.0

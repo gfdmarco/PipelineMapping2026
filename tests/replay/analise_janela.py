@@ -2,11 +2,31 @@
 """Analise 3x3 janela 2.5 x 7 m (bag 1) + bag 2. So le arquivos."""
 import bisect, json, os, sys
 import numpy as np
-D = '/home/demarco/Mapping2026/Tests/Tests/replay/localizacao_v2'
-sys.path.insert(0, D); sys.path.insert(0, os.path.dirname(D))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import compare_v2 as cv, compare_runs as cr, vinculos_v2 as vv
 
-R = os.path.expanduser('~/Mapping2026/runs')
+if len(sys.argv) != 2:
+    sys.exit('uso: analise_janela.py <saida.json>')
+OUT = sys.argv[1]
+
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+
+R = os.path.join(ROOT, 'runs')
 B1 = '20261107_145701'; B2 = '20261122_100543'
 J = '_fsds_cartographer_janela25'
 RUNS = {
@@ -89,4 +109,4 @@ for k, run in RUNS.items():
                   desl_max=max(e['max_m'] for e in desl), desl_fin=(desl[-1]['media_m'], desl[-1]['max_m']),
                   t_L=tL, A=A['A'], L=A['L'], nlaps=len(bounds))
     print(k, 'ok', file=sys.stderr)
-json.dump(out, open('/tmp/claude-1000/s/004796768628/scratchpad/analise_janela.json', 'w'), indent=1)
+json.dump(out, open(OUT, 'w'), indent=1)

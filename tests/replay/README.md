@@ -1,11 +1,11 @@
 # Replay offline do run `20261107_145701` (sem FSDS)
 
-Reproduz o run gravado por `run.sh` em `~/Mapping2026/runs/20261107_145701` tocando
+Reproduz o run gravado por `rodar_simulacao.sh` em `runs/20261107_145701` tocando
 o bag, sem precisar do FSDS aberto, usando o mesmo `cartographer_node` do run ao vivo.
 
 ## Por que precisa de `odom_tf_replay.py`
 
-O bag não tem `/tf` de propósito (comentário em `run.sh:88-90`: no replay o
+O bag não tem `/tf` de propósito (comentário junto do `BAG_TOPICS` em `tests/rodar_simulacao.sh`: no replay o
 Cartographer publica `map->odom` de novo, e o `/tf` gravado brigaria com ele). No run
 ao vivo, a TF `odom->base_link` vinha do `sbg_mock.py`, que fala direto com a API do
 FSDS — não lê nenhum tópico ROS como entrada. Por isso essa TF não pode ser "tocada"
@@ -16,18 +16,18 @@ pose publicada ali já é idêntica à pose que o sbg_mock usava para montar a T
 `cloud_leveler.py` e o `odom2d.py` rodam de novo em cima dos tópicos crus
 (`fsdsLidar3D`, `/imu/odometry`), exatamente como no run ao vivo.
 
-O `run.sh` original não sobe o `cartographer_occupancy_grid_node` (o `/map` nunca
-existiu no run ao vivo — só `/submap_list`). O `replay.sh` sobe esse node também, só
+O `rodar_simulacao.sh` não sobe o `cartographer_occupancy_grid_node` (o `/map` nunca
+existiu no run ao vivo — só `/submap_list`). O `rodar_replay.sh` sobe esse node também, só
 para gerar `/map` para o RViz.
 
-## Passo 1 — abrir o RViz (ANTES do replay.sh)
+## Passo 1 — abrir o RViz (ANTES do rodar_replay.sh)
 
 Em um terminal:
 
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/Mapping2026/SLAM/SLAM/install/setup.bash
-rviz2 -d ~/Mapping2026/Tests/Tests/replay/fsds_replay.rviz --ros-args -p use_sim_time:=true
+cd tests          # a partir da raiz do mapping_cartographer
+rviz2 -d replay/fsds_replay.rviz --ros-args -p use_sim_time:=true
 ```
 
 Abrir antes garante que os displays já estão assinando os tópicos (`/map`,
@@ -40,20 +40,20 @@ mesmo assim mesmo se o RViz abrir depois, mas os outros tópicos não.
 Em outro terminal:
 
 ```bash
-cd ~/Mapping2026/Tests/Tests/replay
-./replay.sh
+cd tests          # a partir da raiz do mapping_cartographer
+./rodar_replay.sh
 ```
 
 Variações:
-- `./replay.sh --rate 2.0` — toca o bag 2x mais rápido.
-- `./replay.sh --no-viz` — sem `viz_node.py` (RViz fica só com `/map` e `TF`).
-- `./replay.sh <pasta_do_bag>` — usa outro bag (default:
-  `~/Mapping2026/runs/20261107_145701/bag`).
+- `./rodar_replay.sh --rate 2.0` — toca o bag 2x mais rápido.
+- `./rodar_replay.sh --no-viz` — sem `viz_node.py` (RViz fica só com `/map` e `TF`).
+- `./rodar_replay.sh <pasta_do_bag>` — usa outro bag (default:
+  `runs/20261107_145701/bag`).
 
-O script cria uma pasta nova em `~/Mapping2026/runs/replay_20261107_145701_<data_hora>/`
+O script cria uma pasta nova em `runs/replay_20261107_145701_<data_hora>/`
 (nunca sobrescreve o run original), com os `.log` de cada nó e o `loopMonitor.jsonl`
 do replay. Ctrl+C encerra tudo de forma limpa (mesma lógica de `kill_pipeline` do
-`run.sh`).
+`rodar_simulacao.sh`).
 
 **Não rodo o replay nem o RViz por você** — os comandos acima são para você executar
 nos seus próprios terminais.
@@ -73,16 +73,16 @@ ros2 run tf2_ros tf2_echo odom base_link
 `analyze_runs.py` **não serve aqui**: ele só reconhece uma pasta de run se existir
 `carNode.jsonl` nela, e a quebra por volta depende do campo `lap` dos eventos do
 CarNode — que não roda no replay (CarNode conecta ao FSDS ao iniciar, fora do
-escopo deste replay). Por isso `Tests/Tests/replay/compare_runs.py` separa as voltas
+escopo deste replay). Por isso `tests/replay/compare_runs.py` separa as voltas
 sozinho, direto do `loopMonitor.jsonl`: usa a pose de ground truth (campo `gt` dos
 eventos `slam_status`) e marca o fim de uma volta quando o carro volta a menos de
 5 m da largada depois de ter se afastado mais de 50 m dela. Como os dois runs vêm do
 mesmo bag, as voltas coincidem entre original e replay.
 
 ```bash
-python3 ~/Mapping2026/Tests/Tests/replay/compare_runs.py \
-    ~/Mapping2026/runs/20261107_145701 \
-    ~/Mapping2026/runs/replay_20261107_145701_<data_hora_do_replay>
+python3 replay/compare_runs.py \
+    ../runs/20261107_145701 \
+    ../runs/replay_20261107_145701_<data_hora_do_replay>
 ```
 
 Imprime uma tabela por volta, lado a lado (original vs. replay):
@@ -103,7 +103,7 @@ Critério: esses campos devem ficar parecidos entre replay e original, volta a v
   (captura + `device_latency_ms`, ~5 ms) — essa diferença não é recuperável do bag.
 - `/map` e `loopMonitor.jsonl` com erro vs. GT só existem no replay porque
   adicionamos `cartographer_occupancy_grid_node` e mantivemos `loop_monitor.py`
-  rodando (nenhum dos dois altera `run.sh`/o pipeline ao vivo).
+  rodando (nenhum dos dois altera `rodar_simulacao.sh`/o pipeline ao vivo).
 - A detecção de volta em `compare_runs.py` é geométrica (raio da largada), não usa
   cruzamento de linha de chegada como o CarNode — pode variar em ±1 evento de
   `slam_status` (≈1 s) perto do limiar, mas é consistente entre original e replay

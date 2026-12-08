@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """diag_check.py -- diagnostico de 30 s do pipeline no FSDS (rode ANTES das voltas).
 
-Com o FSDS aberto e o ./run.sh --no-car rodando (carro parado ou andando
+Com o FSDS aberto e o ./rodar_simulacao.sh --no-car rodando (carro parado ou andando
 devagar no manual), em outro terminal:
     python3 diag_check.py            (escuta 30 s e imprime PASS/FAIL)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """relatorio_freios.py -- velocidade e aceleracao segundo a segundo, para a divisao de Freios.
 
-Le um run do run.sh (FSDS) e gera uma planilha .xlsx com:
+Le um run do rodar_simulacao.sh (FSDS) e gera uma planilha .xlsx com:
   Leia-me            significado de cada coluna, unidades e convencao de sinal
   Dados por segundo  posicao na pista, trecho (reta/curva), velocidade e aceleracoes
                      (INS simulado x valor real do simulador)
@@ -9,13 +9,13 @@ Le um run do run.sh (FSDS) e gera uma planilha .xlsx com:
   Resumo por volta
   Mapa da pista      mapa com os trechos numerados e velocidade ao longo da volta
 
-Precisa no run: bag/ com /imu/odometry, /imu/data e /gt/odom (o run.sh ja grava)
+Precisa no run: bag/ com /imu/odometry, /imu/data e /gt/odom (o rodar_simulacao.sh ja grava)
 e fsdsBridge.jsonl (cones reais, para achar a linha de largada).
 
 Uso:
   pip install rosbags openpyxl scipy matplotlib     # uma vez
-  python3 relatorio_freios.py ~/Mapping2026/runs/<data_hora>
-  python3 relatorio_freios.py ~/Mapping2026/runs/<data_hora> -o freios.xlsx
+  python3 relatorio_freios.py ../../runs/<data_hora>
+  python3 relatorio_freios.py ../../runs/<data_hora> -o freios.xlsx
 """
 import json, math
 from pathlib import Path
@@ -525,7 +525,7 @@ def sheet_leiame(wb, R):
     laps = R['laps']
     info = [
         ('Origem', 'Divisão Driverless (Mapeamento), Unicamp E-Racing'),
-        ('Run', f"{R['run']} (pasta ~/Mapping2026/runs/{R['run']})"),
+        ('Run', f"{R['run']} (pasta runs/{R['run']} do mapping_cartographer)"),
         ('Ambiente', 'Simulador FSDS, carro dirigindo sozinho (pipeline autônomo)'),
         ('Voltas completas', f"{len(laps)}  |  tempos: " + ', '.join(f"{l['tempo']:.1f} s" for l in laps)),
         ('Gerado em', dt.datetime.now().strftime('%d/%m/%Y %H:%M')),

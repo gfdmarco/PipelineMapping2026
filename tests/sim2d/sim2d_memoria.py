@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sim2d_memoria.py -- sim2d em malha fechada com percepcao esparsa, com e sem
-memoria local de cones (core.py + localMemory.py desta pasta; sim2d.py e o
-Pipeline nao sao alterados).
+memoria local de cones (core.py + localMemory.py do pacote; sim2d.py e o
+pacote nao sao alterados).
 
 Descarte de deteccoes (RNG proprio, semeado pela seed do run; o RNG do sim2d
 nao e tocado):
@@ -33,8 +33,24 @@ import types
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG_DIR = os.path.expanduser('~/Mapping2026/Pipeline/src/autonomous_vehicle/autonomous_vehicle')
-SIM2D = os.path.expanduser('~/Mapping2026/Tests/Tests/sim2d/sim2d.py')
+
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+PKG_DIR = os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle', 'autonomous_vehicle')
+SIM2D = os.path.join(HERE, 'sim2d.py')
 
 DROP = {}            # configuracao do descarte (herdada pelos filhos do Pool via fork)
 STATE = {}           # estado do run corrente (um run por processo por vez)
@@ -42,11 +58,10 @@ STATE = {}           # estado do run corrente (um run por processo por vez)
 
 def load():
     pkg = types.ModuleType('autonomous_vehicle')
-    pkg.__path__ = [HERE, PKG_DIR]
+    pkg.__path__ = [PKG_DIR]
     sys.modules['autonomous_vehicle'] = pkg
     core = importlib.import_module('autonomous_vehicle.core')
     frames = importlib.import_module('autonomous_vehicle.frames')
-    assert core.__file__.startswith(HERE)
     spec = importlib.util.spec_from_file_location('sim2d_mod', SIM2D)
     sim = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sim)

@@ -38,11 +38,25 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, '..'))
 import compare_v2 as cv  # noqa: E402
 import compare_runs as cr  # noqa: E402
 
-RUNS = os.path.expanduser('~/Mapping2026/runs')
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+RUNS = os.path.join(ROOT, 'runs')
 T_RE = re.compile(r'\[INFO\] \[([0-9.]+)\]')
 CON_RE = re.compile(r'Node \((\d+), (\d+)\) with (\d+) points on submap \((\d+), (\d+)\) '
                     r'(?:differs by translation ([\d.]+) rotation ([\d.]+)|matches) with score ([\d.]+)%')

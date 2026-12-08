@@ -25,7 +25,7 @@ Uso:
   refaz_mapa.py --snapshot 5 --live <run>     # so a metrica do map_snapshot da volta 5
   refaz_mapa.py --poses gt                    # controle com o GT
   refaz_mapa.py <run_replay>                  # nos da trajetoria 0 do replay
-  opcoes: --live <run ao vivo> (padrao ~/Mapping2026/runs/20261207_222014)
+  opcoes: --live <run ao vivo> (padrao <raiz>/runs/20261207_222014)
 """
 import argparse
 import json
@@ -35,8 +35,22 @@ from collections import Counter
 
 import numpy as np
 
-M = os.path.expanduser('~/Mapping2026')
-sys.path.insert(0, os.path.join(M, 'Pipeline/src/autonomous_vehicle'))
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+sys.path.insert(0, os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle'))
 from autonomous_vehicle.coneMapper import ConeMapper          # noqa: E402
 from autonomous_vehicle.frames import wrap_angle, yaw_from_quat  # noqa: E402
 
@@ -210,7 +224,7 @@ def poses_nos(run):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('run_replay', nargs='?')
-    ap.add_argument('--live', default=os.path.join(M, 'runs/20261207_222014'))
+    ap.add_argument('--live', default=os.path.join(ROOT, 'runs', '20261207_222014'))
     ap.add_argument('--poses', choices=('nos', 'gt'), default='nos')
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--snapshot', type=int, metavar='N',

@@ -32,7 +32,22 @@ from nav_msgs.msg import Odometry
 from visualization_msgs.msg import MarkerArray
 from tf2_ros import Buffer, TransformListener, TransformException
 
-sys.path.insert(0, os.path.expanduser("~/Mapping2026/Pipeline/src/autonomous_vehicle"))
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+sys.path.insert(0, os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle'))
 from autonomous_vehicle.telemetry import Telemetry  # noqa: E402
 
 JUMP_M = 0.05

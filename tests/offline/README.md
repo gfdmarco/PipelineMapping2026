@@ -8,7 +8,7 @@ no `.lua` em segundos, sem abrir o FSDS.
 |---|---|
 | `carto_offline.cc` | alimenta o Cartographer com odometria + nuvens, igual ao cartographer_ros (tracking = base_link, TF do LiDAR 0.45/0.55) |
 | `bag_to_offline.py` | rosbag2 gravado no FSDS → `odom.csv`, `gt.csv`, `clouds.bin`, `stats.txt` |
-| `synth_fsds.py` | dados sintéticos com a geometria real: cones e trajeto de um run, Lidar1 (4 feixes, ±5°, 180°), arfagem, ruído, deriva, atraso de horário |
+| `synth_fsds.py` | dados sintéticos com a geometria real: cones e trajeto de um run, Lidar1 antigo (4 feixes, ±5°, 180°; **pendência:** o `settings.json` atual tem 32 feixes, ±15°, e o `synth_fsds.py` ainda não foi alterado), arfagem, ruído, deriva, atraso de horário |
 | `make_laps.py` | trajeto de N voltas completas na pista real (para testar loop closure) |
 | `level_clouds.py` | aplica o mesmo nivelamento de chão da bridge (`ground_filter.py`) |
 | `eval.py` | erro cru, erro **alinhado** (forma do mapa) e RPE a cada 10 m |
@@ -18,8 +18,8 @@ no `.lua` em segundos, sem abrir o FSDS.
 sudo apt install ros-humble-cartographer   # se ainda nao tiver a lib
 mkdir build && cd build && cmake .. -DCMAKE_PREFIX_PATH=/opt/ros/humble && make
 cd .. && mkdir -p configs out && cp /opt/ros/humble/share/cartographer/configuration_files/*.lua configs/
-cp ~/Mapping2026/SLAM/SLAM/src/first_slam/first_slam/config/fsds_cartographer.lua configs/base.lua
-python3 bag_to_offline.py ~/Mapping2026/runs/bag_volta_gt dados
+cp ../../src/slam/config/fsds_cartographer.lua configs/base.lua
+python3 bag_to_offline.py ../../runs/bag_volta_gt dados
 ./build/carto_offline configs base.lua dados/odom.csv dados/clouds.bin out/teste
 python3 eval.py out/teste dados teste
 ```
