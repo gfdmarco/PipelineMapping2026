@@ -42,6 +42,7 @@ import sys
 import numpy as np
 import math
 import threading
+import time
 import rclpy
 from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
@@ -65,6 +66,9 @@ import fsds  # noqa: E402
 INTERNAL_PERCEPTION_HZ = 20
 TRACK_CONTROL_HZ = 20        # laco de controle do TRACK (nao espera os cones)
 REPROJECT_MIN_MOVE = 0.3     # m: correcao do SLAM menor que isso nao refaz o mapa
+REPROJECT_AFTER_FREEZE_S = 10.0  # s: reproject forcado depois do congelamento (cobre a
+                                 # troca para localizacao e a otimizacao final do finish)
+REPROJECT_FAIL_LOG_S = 10.0  # s: no maximo 1 evento/log de reproject_fail nesse intervalo
 TRACK_STALE_S = 2.0          # s sem cones no TRACK antes do watchdog frear
 DEBUG_MAP_PERIOD_S = 5.0     # DEBUG reproject: print periodico do mapa no terminal (0 = desliga)
 
@@ -168,6 +172,16 @@ class CarNode(Node):
                                            callback_group=self.cg_slam)
         self.query_pending = False
         self.last_nodes = None
+        # pedidos de reproject FORCADO (fechamento das voltas 1..N e apos o
+        # congelamento): quem percebe so registra {motivo: valido_a_partir_ns};
+        # quem atende e o _on_trajectory (cg_slam). O pedido so sai depois de um
+        # _reproject concluido: consulta que falha ou vem vazia nao o consome.
+        self.reproj_lock = threading.Lock()
+        self.reproj_req = {}
+        self.freeze_seen = False
+        self.force_laps = int(g('freeze_after_laps')) or 3
+        self.reproj_fail_n = 0              # falhas do _reproject no run (total)
+        self.reproj_fail_last = None        # monotonic do ultimo evento/log de falha
         self.create_timer(2.0, self._ask_trajectory, callback_group=self.cg_slam)
         if DEBUG_MAP_PERIOD_S > 0:
             self.create_timer(DEBUG_MAP_PERIOD_S, lambda: self._debug_map("periodico"))
@@ -308,8 +322,14 @@ class CarNode(Node):
     def _publish_events(self):
         m = self.mission
         if m.lap_count != self.published_laps:
+            for lap in range(self.published_laps + 1, m.lap_count + 1):
+                if lap <= self.force_laps:
+                    self._request_reproject(f"volta_{lap}")
             self.published_laps = m.lap_count
             self.lap_pub.publish(Bool(data=True))
+        if not self.freeze_seen and m.frozen_at_lap is not None:
+            self.freeze_seen = True
+            self._request_reproject("pos_congelamento", delay_s=REPROJECT_AFTER_FREEZE_S)
         if m.trajectory is not None and m.trajectory is not self.published_traj:
             self.published_traj = m.trajectory
             path = Path()
@@ -375,6 +395,25 @@ class CarNode(Node):
         self.tele.close()
         super().destroy_node()
 
+    def _request_reproject(self, motivo, delay_s=0.0):
+        """So registra o pedido (barato; chamado da thread dos cones/controle)."""
+        due = self.get_clock().now().nanoseconds + int(delay_s * 1e9)
+        with self.reproj_lock:
+            self.reproj_req.setdefault(motivo, due)
+
+    def _due_requests(self):
+        """Copia dos pedidos que ja valem {motivo: valido_a_partir_ns}; nao remove."""
+        now = self.get_clock().now().nanoseconds
+        with self.reproj_lock:
+            return {k: v for k, v in self.reproj_req.items() if v <= now}
+
+    def _clear_requests(self, served):
+        """Remove so os pedidos atendidos (mesmo motivo e mesmo prazo)."""
+        with self.reproj_lock:
+            for k, v in served.items():
+                if self.reproj_req.get(k) == v:
+                    del self.reproj_req[k]
+
     def _ask_trajectory(self):
         if self.query_pending or not self.traj_cli.service_is_ready():
             return
@@ -408,12 +447,56 @@ class CarNode(Node):
                 moved = float(np.max(np.hypot(x[i_new] - x0[i_old], y[i_new] - y0[i_old])))
         self.last_nodes = (t, x, y)
 
-        if moved > REPROJECT_MIN_MOVE:              # UMA correcao, nao uma por no
-            self._reproject(t, x, y, yaw, moved)
+        forced = self._due_requests()
+        if moved <= REPROJECT_MIN_MOVE and not forced:   # UMA correcao, nao uma por no
+            return
+        if not self.detections:
+            return              # o mapa refeito ficaria vazio; o pedido fica para a proxima
+        mov = moved > REPROJECT_MIN_MOVE or "movimento" in forced
+        motivo = "+".join((["movimento"] if mov else []) +
+                          sorted(k for k in forced if k != "movimento"))
+        try:
+            self._reproject(t, x, y, yaw, moved, motivo)
+        except Exception as e:  # o CarNode nao pode cair por isso; o pedido fica
+            if moved > REPROJECT_MIN_MOVE:
+                # o last_nodes ja foi atualizado: sem isso a correcao se perderia
+                self._request_reproject("movimento")
+            self._reproject_failed(motivo, e)
+            return
+        self._clear_requests(forced)
 
-    def _reproject(self, t, x, y, yaw, moved):
+    def _reproject_failed(self, motivo, e):
+        """Evento + log de falha no maximo 1 vez a cada REPROJECT_FAIL_LOG_S."""
+        self.reproj_fail_n += 1
+        now = time.monotonic()
+        if self.reproj_fail_last is not None and now - self.reproj_fail_last < REPROJECT_FAIL_LOG_S:
+            return
+        self.reproj_fail_last = now
+        err = f"{type(e).__name__}: {e}"
+        self.tele.event("reproject_fail", motivo=motivo, err=err, n_falhas=self.reproj_fail_n)
+        self.get_logger().error(f"_reproject falhou ({motivo}), {self.reproj_fail_n} falha(s) no run: {err}")
+
+    def _pose_for(self, td, t, x, y, yaw, cnt):
+        """Pose da deteccao no horario td: nos do Cartographer em [t_0, t_N];
+        depois do ultimo no, a TF map->base_link no td; antes do primeiro no
+        (ou sem TF), None = deteccao ignorada. cnt: contadores {tf, ignoradas}."""
+        if td < t[0]:
+            cnt["ignoradas"] += 1
+            return None
+        if td <= t[-1]:
+            return self.pose_at(td, t, x, y, yaw)
+        pose = self.get_pose("map", rclpy.time.Time(nanoseconds=int(round(td * 1e9))))
+        if pose is None:
+            cnt["ignoradas"] += 1
+        else:
+            cnt["tf"] += 1
+        return pose
+
+    def _reproject(self, t, x, y, yaw, moved, motivo="movimento"):
         # parte pesada FORA do lock (roda na thread do cg_slam enquanto os
         # cones e o controle seguem): refaz o mapa com as deteccoes ate agora
+        t_start = time.monotonic()
+        cnt = {"tf": 0, "ignoradas": 0}
         snap = list(self.detections)
         # mapa congelado: so entram as deteccoes de ANTES do congelamento
         # (lap < frozen_at_lap). O reproject continua corrigindo a posicao
@@ -424,28 +507,37 @@ class CarNode(Node):
         new_map = ConeMapper()
         for (td, cones, lap) in snap:
             if keep(lap):
-                new_map.update(cones, self.pose_at(td, t, x, y, yaw), td, lap)
+                pose = self._pose_for(td, t, x, y, yaw, cnt)
+                if pose is not None:
+                    new_map.update(cones, pose, td, lap)
         with self.lock:
             # deteccoes que chegaram durante o replay
             lim = self.mission.frozen_at_lap        # pode ter congelado durante o replay
             keep = (lambda lap: True) if lim is None else (lambda lap: lap < lim)
             for (td, cones, lap) in self.detections[len(snap):]:
                 if keep(lap):
-                    new_map.update(cones, self.pose_at(td, t, x, y, yaw), td, lap)
+                    pose = self._pose_for(td, t, x, y, yaw, cnt)
+                    if pose is not None:
+                        new_map.update(cones, pose, td, lap)
             if lim0 is None and lim is not None:
                 # congelou DURANTE o replay sem filtro: refaz so com as voltas validas
                 new_map = ConeMapper()
+                cnt = {"tf": 0, "ignoradas": 0}         # contagem so deste mapa refeito
                 for (td, cones, lap) in self.detections:
                     if lap < lim:
-                        new_map.update(cones, self.pose_at(td, t, x, y, yaw), td, lap)
+                        pose = self._pose_for(td, t, x, y, yaw, cnt)
+                        if pose is not None:
+                            new_map.update(cones, pose, td, lap)
             new_map.frozen = self.mission.mapper.frozen   # bloqueia o process() ate o proximo reproject
             # cor geometrica com a trajetoria OTIMIZADA (mesmas poses do mapa novo)
             new_map.apply_side(np.c_[x, y, yaw])
             new_map.side_from_slam = True
             self.mission.mapper = new_map
             now = self.tele.clock()                       # mesmo relogio que o Mission usa
-            self.tele.event("map_reprojected", max_move_m=moved, n_nodes=len(t),
-                            n_frames=len(self.detections), frozen_at_lap=lim, **new_map.counts())
+            self.tele.event("map_reprojected", motivo=motivo, max_move_m=moved, n_nodes=len(t),
+                            n_frames=len(self.detections), frozen_at_lap=lim,
+                            duracao_ms=round((time.monotonic() - t_start) * 1e3, 1),
+                            n_tf=cnt["tf"], n_ignoradas=cnt["ignoradas"], **new_map.counts())
             self._debug_map(f"reproject move={moved:.2f}m")
             if self.mission.mode == TRACK:
                 self.mission._try_build(now, reason="loop_closure")
