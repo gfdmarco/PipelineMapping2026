@@ -10,6 +10,8 @@ Nada fora desta pasta é alterado. Da v1 são reaproveitados, sem edição: `fsd
 | `svc_util_mt.py` | Esperas de serviço/condição com 20 s e erro claro, para uso fora do executor |
 | `replay_v2.sh` | Sobe tudo, reinicia o Cartographer no modo (a) e encerra tudo em qualquer saída |
 | `compare_v2.py` | Voltas 4–17 contra a v1; métricas da troca |
+| `vinculos_v2.py` | Vínculos aceitos pelo Cartographer (log): os que discordam da pose, por volta, e quais viraram salto |
+| `fsds_cartographer_janela25.lua` | Cópia do lua de mapeamento com `linear_search_window` = 2,5 m (teste no modo b) |
 
 ## Os dois desenhos (`--modo a|b`)
 
@@ -44,6 +46,7 @@ Nada fora desta pasta é alterado. Da v1 são reaproveitados, sem edição: `fsd
 O `MultiThreadedExecutor` (4 threads) gira a porta (um grupo), a detecção (outro grupo) e as respostas de serviço (`ReentrantCallbackGroup`). O `TransformListener` tem thread própria. A sequência de troca roda numa `threading.Thread` que nunca chama `spin` (`svc_util_mt.py`). Assim, nuvens, odometria e TF continuam chegando durante as chamadas de serviço.
 
 ## Como rodar
+`--lua <arquivo>` troca o lua de mapeamento. O caminho pode ser relativo a esta pasta, e a opção só vale no modo b (ver o teste abaixo).
 ```bash
 cd ~/Mapping2026/Tests/Tests/replay/localizacao_v2
 ./replay_v2.sh --modo b ~/Mapping2026/runs/20261107_145701/bag
@@ -69,7 +72,7 @@ python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261107_145701_<ts> \
 python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261122_100543_<ts> \
     ~/Mapping2026/runs/fase_b_20261122_100543 ~/Mapping2026/runs/20261122_100543/bag
 ```
-1. **Voltas 4–17:** `err_map` mediana e p95, v2 contra a Fase B da v1. PASSA se |Δ mediana| ≤ 0,5 m em todas as voltas. Aparece ALERTA se o p95 piorar mais de 0,5 m.
+1. **Voltas 4–17:** `err_map` mediana e p95, v2 contra a Fase B da v1. FALHA só quando a mediana da v2 **piora** mais de 0,5 m contra a v1 (Δ > +0,5 m). Se melhora mais que isso, a volta aparece como "melhor" e passa. Aparece ALERTA se o p95 piorar mais de 0,5 m.
 2. **Troca:**
    - tempo sem `map->odom`, em parede (chegada) e em sim (carimbo);
    - tempo do finish ao 1º `map->odom` novo;
@@ -83,6 +86,26 @@ python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261122_100543_<ts> \
    - diferença odom_2d × TF;
    - estabilidade antes do write_state (modo a);
    - deslocamento médio e máximo dos nós da trajetória 0 depois da troca (a cada 30 s e no fim). Deve dar 0 no modo (a); no modo (b) é o que mostra se o mapa está sendo puxado.
+
+## Teste: janela de busca de 2,5 m (modo b)
+Nos 4 runs de 07/12, 11 a 15% dos vínculos entre as trajetórias 1 e 0 discordavam da pose em mais de 3 m. Eles formam dois grupos: ~3,5–4,7 m e ~7,3–8,7 m, ou seja, um e dois espaçamentos de cone (casamento deslocado). Todos vieram da busca local, com janela de 7 m (padrão) e `min_score` 0,80. Quase nenhum virou salto: só o pico da volta 17 do modo b no bag 2. Nas voltas 1 a 3, o maior fechamento correto corrigiu 0,97 m.
+
+O `fsds_cartographer_janela25.lua` é uma cópia do lua de mapeamento de `first_slam/config` com uma única linha nova: `POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher.linear_search_window = 2.5`. Só vale no modo b, em que o POSE_GRAPH inteiro vem do lua de mapeamento. A janela vale desde a volta 1.
+```bash
+./replay_v2.sh --modo b --lua fsds_cartographer_janela25.lua ~/Mapping2026/runs/20261107_145701/bag
+./replay_v2.sh --modo b --lua fsds_cartographer_janela25.lua ~/Mapping2026/runs/20261122_100543/bag
+python3 compare_v2.py <run> <fase_b_v1> <bag>      # contra a v1
+python3 ../compare_runs.py <run_b_atual> <run>     # voltas 1-17 contra o modo b de 07/12
+python3 vinculos_v2.py --lim 1.0 <run_b_atual> <run>   # vínculos > 1 m antes e depois
+```
+O run sai em `runs/v2_b_<run_id>_<ts>_fsds_cartographer_janela25/`. Para aceitar:
+- nenhuma volta de 1 a 17 piora mais de 0,5 m na mediana, contra o run b de 07/12 e contra a v1;
+- nenhum grupo novo de vínculos entre 1 e 3,5 m (`vinculos_v2.py --lim 1.0`, contra o run b de 07/12, que tinha ~20 a 30 por run nessa faixa) e nenhum lote com salto. Com a janela de 2,5 m (±2,5 m em x e y, até ~3,5 m na diagonal), um vínculo acima de 3 m quase não tem como aparecer, então "vínculos > 3 m perto de 0" passaria por construção;
+- os vínculos corretos (≤ 1 m) caem no máximo ~20%;
+- não aparecem mais ALERTAs de p95;
+- a volta 17 do bag 2 fica sem o pico.
+
+**Pendência antes do carro real:** medir a recuperação de uma pose inicial errada em mais de 2,5 m. No modo a, bag 1, a pose inicial ficou ~3,5 m errada e foi corrigida por vínculos corretos de 3,5 a 3,9 m, que a janela de 2,5 m não acharia mais. A correção ficaria para a busca global, que só entra depois de 10 s sem vínculo entre as trajetórias e com `global_sampling_ratio` de 0,003. O teste é um run com a pose inicial deslocada de propósito em ~3 m, o que exige um parâmetro de teste no `troca_v2.py`.
 
 ## Fora do escopo
 - Segurar o último `map->odom` durante o buraco do modo (a) ao vivo.

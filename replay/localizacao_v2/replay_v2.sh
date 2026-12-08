@@ -4,13 +4,17 @@
 # decide e executa a troca e o troca_v2.py (sem GT); ver README.md.
 #
 # Uso:
-#   ./replay_v2.sh --modo a|b [pasta_do_bag]
+#   ./replay_v2.sh --modo a|b [--lua arquivo.lua] [pasta_do_bag]
 #     a: finish + write_state + reinicia o cartographer_node com
 #        -load_state_filename -load_frozen_state (trajetoria 0 FROZEN, como a v1)
 #     b: finish + start_trajectory no mesmo no (trajetoria 0 FINISHED)
+#   --lua: lua de MAPEAMENTO no lugar do original (caminho absoluto ou relativo
+#        a esta pasta), ex. fsds_cartographer_janela25.lua. So no modo b: la o
+#        POSE_GRAPH inteiro vem desse lua (no modo a o no recarregado usa o da v1).
+#        O nome da pasta do run ganha o sufixo _<nome do lua sem .lua>.
 #   default do bag: ~/Mapping2026/runs/20261107_145701/bag
 #
-# Nao altera nada fora de localizacao_v2/: usa o lua ORIGINAL de first_slam/config
+# Nao altera nada fora de localizacao_v2/: sem --lua, usa o lua ORIGINAL de first_slam/config
 # para mapear e o lua de localizacao da v1 (../localizacao/) para localizar.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,11 +27,15 @@ PIPE="$M/Pipeline/src/autonomous_vehicle"
 WAIT_S=20
 
 MODO=""
+MAP_LUA_ARG=""
 BAG_DIR="$M/runs/20261107_145701/bag"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --modo) MODO="$2"; shift 2;;
-    -h|--help) sed -n 2,14p "$0"; exit 0;;
+    --modo|--lua)
+      [ $# -ge 2 ] || { echo "ERRO: $1 precisa de um valor"; exit 1; }
+      if [ "$1" = --modo ]; then MODO="$2"; else MAP_LUA_ARG="$2"; fi
+      shift 2;;
+    -h|--help) sed -n 2,18p "$0"; exit 0;;
     *) BAG_DIR="$1"; shift;;
   esac
 done
@@ -35,8 +43,19 @@ done
 BAG_DIR="$(cd "$BAG_DIR" 2>/dev/null && pwd)" || { echo "ERRO: bag nao encontrado"; exit 1; }
 [ -f "$BAG_DIR/metadata.yaml" ] || { echo "ERRO: $BAG_DIR/metadata.yaml nao encontrado"; exit 1; }
 RUN_ID="$(basename "$(dirname "$BAG_DIR")")"
+MAP_DIR="$CONFIG_DIR"
+MAP_BASE="fsds_cartographer.lua"
+LUA_TAG=""
+if [ -n "$MAP_LUA_ARG" ]; then
+  [ "$MODO" = b ] || { echo "ERRO: --lua so vale no modo b (no modo a o no recarregado usa o lua da v1)"; exit 1; }
+  case "$MAP_LUA_ARG" in /*) MAP_LUA_PATH="$MAP_LUA_ARG";; *) MAP_LUA_PATH="$SCRIPT_DIR/$MAP_LUA_ARG";; esac
+  [ -f "$MAP_LUA_PATH" ] || { echo "ERRO: lua $MAP_LUA_PATH nao encontrado"; exit 1; }
+  MAP_DIR="$(cd "$(dirname "$MAP_LUA_PATH")" && pwd)"
+  MAP_BASE="$(basename "$MAP_LUA_PATH")"
+  LUA_TAG="_${MAP_BASE%.lua}"
+fi
 LOC_LUA="$V1_DIR/fsds_cartographer_localization.lua"
-for f in "$CONFIG_DIR/fsds_cartographer.lua" "$LOC_LUA" "$V1_DIR/static_tf_replay.py" \
+for f in "$MAP_DIR/$MAP_BASE" "$LOC_LUA" "$V1_DIR/static_tf_replay.py" \
          "$V1_DIR/fase_b_start.py" "$SCRIPT_DIR/troca_v2.py"; do
   [ -f "$f" ] || { echo "ERRO: $f nao encontrado"; exit 1; }
 done
@@ -56,11 +75,11 @@ CARTO_BIN="$(ros2 pkg prefix cartographer_ros)/lib/cartographer_ros/cartographer
 [ -x "$CARTO_BIN" ] || { echo "ERRO: $CARTO_BIN nao encontrado"; exit 1; }
 echo "=== ROS2 $ROS_DISTRO + workspace SLAM carregados ==="
 
-export MAPPING_RUN_DIR="$M/runs/v2_${MODO}_${RUN_ID}_$(date +%Y%m%d_%H%M%S)"
+export MAPPING_RUN_DIR="$M/runs/v2_${MODO}_${RUN_ID}_$(date +%Y%m%d_%H%M%S)${LUA_TAG}"
 OUT="$MAPPING_RUN_DIR"
 mkdir -p "$OUT"
-cp "$CONFIG_DIR/fsds_cartographer.lua" "$LOC_LUA" "$OUT/"
-echo "=== RUN_DIR: $OUT  (modo $MODO, bag $BAG_DIR) ==="
+cp "$MAP_DIR/$MAP_BASE" "$LOC_LUA" "$OUT/"
+echo "=== RUN_DIR: $OUT  (modo $MODO, lua de mapeamento $MAP_DIR/$MAP_BASE, bag $BAG_DIR) ==="
 
 PATTERNS=(
   "cartographer_occupancy_grid_node"
@@ -146,8 +165,8 @@ wait_file() {
 
 start_carto_mapping() {
   "$CARTO_BIN" \
-      -configuration_directory "$CONFIG_DIR" \
-      -configuration_basename fsds_cartographer.lua \
+      -configuration_directory "$MAP_DIR" \
+      -configuration_basename "$MAP_BASE" \
       --ros-args \
       --remap odom:=/v2/odom_2d \
       --remap points2:=/v2/points_level \
