@@ -55,6 +55,7 @@ from tf2_ros import Buffer, TransformListener, TransformException
 from cartographer_ros_msgs.srv import TrajectoryQuery   # vem do source do workspace SLAM
 
 from .core import Mission, TRACK
+from . import globalPlanning
 from .frames import yaw_from_quat, wrap_angle
 from .telemetry import Telemetry
 from .coneMapper import ConeMapper
@@ -69,6 +70,11 @@ REPROJECT_MIN_MOVE = 0.3     # m: correcao do SLAM menor que isso nao refaz o ma
 REPROJECT_AFTER_FREEZE_S = 10.0  # s: reproject forcado depois do congelamento (cobre a
                                  # troca para localizacao e a otimizacao final do finish)
 REPROJECT_FAIL_LOG_S = 10.0  # s: no maximo 1 evento/log de reproject_fail nesse intervalo
+BUILD_WORKER_PERIOD_S = 0.1  # s: timer do _build_worker (cg_slam)
+BUILD_MIN_AGE_S = 0.3        # s: idade minima do pedido de build (o pedido de reproject
+                             # da volta e registrado logo depois, no _publish_events)
+BUILD_WAIT_REPROJECT_S = 5.0 # s: espera maxima por um reproject devido antes de montar
+BUILD_RETRY_S = 2.0          # s: espera depois de uma excecao no buildTrajectory
 TRACK_STALE_S = 2.0          # s sem cones no TRACK antes do watchdog frear
 DEBUG_MAP_PERIOD_S = 5.0     # DEBUG reproject: print periodico do mapa no terminal (0 = desliga)
 
@@ -103,7 +109,10 @@ class CarNode(Node):
             heading_threshold_deg=g('heading_threshold_deg'),
             rearm_dist=g('rearm_distance_m')),
             freeze_map_in_track=g('freeze_map_in_track'),
-            freeze_after_laps=g('freeze_after_laps'))
+            freeze_after_laps=g('freeze_after_laps'),
+            # no TRACK o build da trajetoria sai do lock e da thread do controle
+            # (_build_worker); o EXPLORE continua sincrono
+            defer_track_builds=True)
         self.cones_timeout = g('cones_timeout_s')
         self.ins_timeout = g('ins_timeout_s')
 
@@ -162,11 +171,19 @@ class CarNode(Node):
         # Vamos usar este array para salvar as detecções de cones a fim de corrigir as posições quando tiver loop closure
         self.detections = []
 
-        # consulta da trajetoria + reprojecao do mapa ficam num grupo PROPRIO
-        # (outra thread do MultiThreadedExecutor): com milhares de nos, ler a
-        # resposta e refazer o mapa leva centenas de ms e, na mesma thread,
-        # travava os cones e o controle (cones_stale a cada 2-4 s no FSDS)
+        # consulta da trajetoria, reprojecao do mapa e build da trajetoria
+        # rodam FORA da thread dos cones/controle: com milhares de nos, ler a
+        # resposta e refazer o mapa leva centenas de ms e travava os cones e o
+        # controle (cones_stale a cada 2-4 s no FSDS).
+        # - timers _ask_trajectory e _build_worker: grupo cg_slam;
+        # - _on_trajectory (+ _reproject): done_callback do future, que o
+        #   executor roda como task SEM callback group (Foxy e Humble), em
+        #   qualquer thread livre -- por isso o slam_lock abaixo.
+        # Locks: slam_lock serializa _on_trajectory e _build_worker; ordem
+        # SEMPRE slam_lock -> self.lock; a thread dos cones/controle nunca pega
+        # o slam_lock. reproj_lock e folha (nao se pega outro lock com ele).
         self.lock = threading.RLock()
+        self.slam_lock = threading.Lock()
         self.cg_slam = MutuallyExclusiveCallbackGroup()
         self.traj_cli = self.create_client(TrajectoryQuery, '/trajectory_query',
                                            callback_group=self.cg_slam)
@@ -174,7 +191,7 @@ class CarNode(Node):
         self.last_nodes = None
         # pedidos de reproject FORCADO (fechamento das voltas 1..N e apos o
         # congelamento): quem percebe so registra {motivo: valido_a_partir_ns};
-        # quem atende e o _on_trajectory (cg_slam). O pedido so sai depois de um
+        # quem atende e o _on_trajectory (sob o slam_lock). O pedido so sai depois de um
         # _reproject concluido: consulta que falha ou vem vazia nao o consome.
         self.reproj_lock = threading.Lock()
         self.reproj_req = {}
@@ -183,6 +200,13 @@ class CarNode(Node):
         self.reproj_fail_n = 0              # falhas do _reproject no run (total)
         self.reproj_fail_last = None        # monotonic do ultimo evento/log de falha
         self.create_timer(2.0, self._ask_trajectory, callback_group=self.cg_slam)
+        # build da trajetoria no TRACK: instancia PROPRIA do GlobalPlanner (sem
+        # estado), calculada sem lock; so a troca (apply_build) pega o self.lock
+        self.build_planner = globalPlanning.GlobalPlanner()
+        self.build_fail_n = 0
+        self.build_fail_last = None
+        self.build_retry_at = 0.0           # monotonic: nao tenta antes disso (apos excecao)
+        self.create_timer(BUILD_WORKER_PERIOD_S, self._build_worker, callback_group=self.cg_slam)
         if DEBUG_MAP_PERIOD_S > 0:
             self.create_timer(DEBUG_MAP_PERIOD_S, lambda: self._debug_map("periodico"))
 
@@ -422,7 +446,16 @@ class CarNode(Node):
         fut.add_done_callback(self._on_trajectory)
 
     def _on_trajectory(self, fut):
-        self.query_pending = False
+        # done_callback: roda como task do executor, fora do cg_slam (ver
+        # __init__). O slam_lock serializa com o _build_worker, da leitura da
+        # resposta ao fim do _reproject.
+        try:
+            with self.slam_lock:
+                self._handle_trajectory(fut)
+        finally:
+            self.query_pending = False      # so libera a proxima consulta no fim
+
+    def _handle_trajectory(self, fut):
         try:
             poses = fut.result().trajectory          # lista de PoseStamped, frame map
         except Exception as e:
@@ -492,9 +525,67 @@ class CarNode(Node):
             cnt["tf"] += 1
         return pose
 
+    def _build_worker(self):
+        """Timer do cg_slam: atende o build adiado do TRACK (Mission.build_pending).
+        Nao bloqueia: se o _on_trajectory estiver com o slam_lock, tenta no
+        proximo tick."""
+        if not self.slam_lock.acquire(blocking=False):
+            return
+        try:
+            self._build_step()
+        finally:
+            self.slam_lock.release()
+
+    def _build_step(self):
+        m = self.mission
+        if time.monotonic() < self.build_retry_at:
+            return
+        now = self.tele.clock()                     # mesmo relogio do Mission
+        with self.lock:
+            reason, t_req = m.build_pending, m.build_pending_t
+        if reason is None or now - t_req < BUILD_MIN_AGE_S:
+            return
+        if self._due_requests():                    # reproject devido: monta uma vez so, depois dele
+            if now - t_req < BUILD_WAIT_REPROJECT_S:
+                return
+            self.tele.periodic("traj_build_sem_reproject", 5.0, reason=reason,
+                               espera_s=round(now - t_req, 2))
+        with self.lock:
+            if m.build_pending is None:
+                return
+            inp = m.prepare_build(now, m.build_pending)
+        try:                                        # parte pesada: sem lock
+            traj, debug, build_ms = m.compute_build(self.build_planner, inp)
+        except Exception as e:                      # o CarNode nao pode cair; o pedido fica
+            self.build_retry_at = time.monotonic() + BUILD_RETRY_S
+            self._build_failed(inp["reason"], e)
+            return
+        with self.lock:
+            if m.mapper is not inp["mapper_ref"] or m.lap_count != inp["lap_ref"]:
+                # mapa ou volta mudaram durante o calculo: descarta; o proximo tick refaz
+                self.tele.event("traj_build_descartado", reason=inp["reason"],
+                                motivo="mapa" if m.mapper is not inp["mapper_ref"] else "volta",
+                                build_ms=build_ms)
+                return
+            m.apply_build(inp, traj, debug, build_ms)
+            if m.build_pending_t == inp["pending_t"]:
+                m.build_pending = m.build_pending_t = None
+
+    def _build_failed(self, reason, e):
+        """Evento + log no maximo 1 vez a cada REPROJECT_FAIL_LOG_S."""
+        self.build_fail_n += 1
+        now = time.monotonic()
+        if self.build_fail_last is not None and now - self.build_fail_last < REPROJECT_FAIL_LOG_S:
+            return
+        self.build_fail_last = now
+        err = f"{type(e).__name__}: {e}"
+        self.tele.event("traj_build_erro", reason=reason, err=err, n_falhas=self.build_fail_n)
+        self.get_logger().error(f"buildTrajectory falhou ({reason}), {self.build_fail_n} falha(s) no run: {err}")
+
     def _reproject(self, t, x, y, yaw, moved, motivo="movimento"):
-        # parte pesada FORA do lock (roda na thread do cg_slam enquanto os
-        # cones e o controle seguem): refaz o mapa com as deteccoes ate agora
+        # parte pesada FORA do self.lock (roda sob o slam_lock, numa thread do
+        # executor, enquanto os cones e o controle seguem): refaz o mapa com as
+        # deteccoes ate agora
         t_start = time.monotonic()
         cnt = {"tf": 0, "ignoradas": 0}
         snap = list(self.detections)
@@ -540,7 +631,8 @@ class CarNode(Node):
                             n_tf=cnt["tf"], n_ignoradas=cnt["ignoradas"], **new_map.counts())
             self._debug_map(f"reproject move={moved:.2f}m")
             if self.mission.mode == TRACK:
-                self.mission._try_build(now, reason="loop_closure")
+                # so o pedido: o _build_worker monta fora do lock, ja com este mapa
+                self.mission.request_build(now, "loop_closure")
 
     @staticmethod
     def pose_at(tq, t, x, y, yaw):
@@ -555,9 +647,10 @@ class CarNode(Node):
 def main():
     rclpy.init()
     node = CarNode()
-    # varias threads: o grupo do SLAM (consulta + reprojecao) nao trava o
-    # grupo padrao (cones, controle a 20 Hz, watchdog, publicacoes)
-    executor = MultiThreadedExecutor(num_threads=3)
+    # varias threads: o cg_slam (consulta, build), o _on_trajectory (task do
+    # future, + reprojecao), a INS e o grupo padrao (cones, controle a 20 Hz,
+    # watchdog, publicacoes) nao se travam
+    executor = MultiThreadedExecutor(num_threads=4)
     executor.add_node(node)
     try:
         executor.spin()
