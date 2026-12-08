@@ -397,3 +397,23 @@ Medido no `mapping_cartographer`, com `tests/replay/refaz_mapa.py --snapshot N -
   - volta 3: mediana de 0,097 m e RMSE de 0,111 m. Essa é a origem do "0,10–0,11 m" da seção "Números";
   - volta 17 (último `map_snapshot`): RMSE de 0,083 m, 196 de 196 cones, 0 duplicados e 2 confirmados sem par no GT.
 - **`20261207_224554`, volta 17 (último `map_snapshot`):** RMSE de 0,361 m, 196 de 196 cones, 10 duplicados e 1 confirmado sem par no GT. Os duplicados foram corrigidos em 08/12 (`5812828`).
+
+## Validação da migração, 08/12
+
+Rodado no `mapping_cartographer`, com as pastas antigas renomeadas durante todos os testes.
+
+- **Replay** `v2_b_20261107_145701_20261208_195149` (modo b, janela 2,5 m), voltas 4 a 17: média das medianas do `err_map` de 1,22 m e erro lateral de 0,23 m. Os 4 replays iguais de 07/12 deram 0,74 a 1,22 m e 0,17 a 0,24 m. A volta 11 passou a 0,06 m do critério contra a Fase B, como no replay `205119`.
+- **Ao vivo**, 5 voltas, todos com 0 duplicados no snapshot 5:
+
+| Run | Pista | Modo | RMSE | Derrubados (5 voltas / run) |
+|---|---|---|---|---|
+| `20261208_201156` | TrainingMap | normal | 0,116 m | 21 / 27 |
+| `20261208_201911` | TrainingMap | `--localizacao` | 0,069 m | 6 / 6 |
+| `20261208_202653` | CompetitionDayMap1 | normal | 0,109 m (171 de 174 cones) | 23 / 27 |
+| `20261208_203254` | CompetitionDayMap1 | `--localizacao` | 0,107 m (172 de 174 cones) | 11 / 20 |
+
+- **Derrubados:** no modo normal, a volta 2 concentra os derrubados (17 e 20). Nos runs antigos `20261107_145701` e `20261122_100543`, foram 13 e 19.
+
+### Pendências
+
+- No `203254`, o erro lateral alinhado chegou a 1,4 m no início da volta 6 (9 cones). Repetir com 10 a 15 voltas no CompetitionDayMap1 antes de confirmar o modo b nessa pista.
