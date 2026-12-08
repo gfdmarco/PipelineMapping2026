@@ -23,7 +23,7 @@ odom REP-103 (x, y, yaw anti-horario).
 
 Tempo: o Mission passa o seu t (Telemetry.clock = relogio de PAREDE no
 CarNode). A janela e o teste de salto ficam em segundos de parede: o replay
-da memoria exige `replay.sh --rate 1` (com --rate 2 a janela vira 10 s de bag).
+da memoria exige `rodar_replay.sh --rate 1` (com --rate 2 a janela vira 10 s de bag).
 """
 import math
 

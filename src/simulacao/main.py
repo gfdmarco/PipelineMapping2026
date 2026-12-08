@@ -43,13 +43,28 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telemetry import Telemetry  # noqa: E402  (copia de autonomous_vehicle/telemetry.py)
 from ground_filter import level_cloud  # noqa: E402
 
-fsds_lib_path = os.path.join(os.path.expanduser("~"), "Formula-Student-Driverless-Simulator", "python")
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
 PERCEPTION_FREQUENCY = 10
 GT_FREQUENCY = 10
-MODEL_PATH = "/home/demarco/16_01/best.pt"
+MODEL_PATH = os.path.join(ENGINE, "modelos", "best.pt")
 
 # FSDS ConeColor (CarApiBase): 0 Yellow, 1 Blue, 2 OrangeLarge, 3 OrangeSmall, 4 Unknown
 # -> ids do pipeline (0 azul, 1 amarelo, 2 laranja grande, 3 laranja). O
@@ -72,6 +87,10 @@ def quat_to_yaw(q):
 class Perception:
     def __init__(self, client, p):
         from ultralytics import YOLO
+        if not os.path.isfile(MODEL_PATH):
+            raise FileNotFoundError(
+                f"Modelo YOLO nao encontrado: {MODEL_PATH} (rode o instalar.sh do "
+                "mapping_engine ou defina MAPPING_ENGINE_DIR)")
         self.model = YOLO(MODEL_PATH)
         self.client = client
         self.p = p
@@ -180,7 +199,7 @@ class fsdsNode(Node):
         if self.p['reset_on_start']:
             # sem isso, se o carro nao estiver na largada, o frame map nasce
             # longe da origem do ground truth e todo "erro SLAM" fica inflado.
-            # (o run.sh sobe o sbg_mock DEPOIS: o 1o fix da INS = largada)
+            # (o rodar_simulacao.sh sobe o sbg_mock DEPOIS: o 1o fix da INS = largada)
             self.client_reset.reset()
             time.sleep(1.0)
         self.client_perc = fsds.FSDSClient(); self.client_perc.confirmConnection()
@@ -442,7 +461,7 @@ class fsdsNode(Node):
         self.cones_publisher.publish(pa)
 
     def publish_pc2(self, points, stamp):
-        """Nuvem crua no frame lidar_link (FLU). TF base_link->lidar_link no run.sh."""
+        """Nuvem crua no frame lidar_link (FLU). TF base_link->lidar_link no rodar_simulacao.sh."""
         msg = PointCloud2()
         msg.header.stamp = stamp
         msg.header.frame_id = 'lidar_link'

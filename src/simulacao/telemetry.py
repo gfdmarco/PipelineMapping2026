@@ -9,11 +9,11 @@ por evento:
 processos, o analisador alinha tudo por ele -- ou o relogio simulado
 quando o simulador 2D injeta `clock`. Todos os
 processos de um mesmo run compartilham o RUN_DIR via variavel de
-ambiente MAPPING_RUN_DIR (o run.sh cria e exporta). Sem ela, cria
-~/Mapping2026/runs/<data_hora>.
+ambiente MAPPING_RUN_DIR (o rodar_simulacao.sh cria e exporta). Sem ela, cria
+<raiz do mapping_cartographer>/runs/<data_hora>.
 
 Sem dependencia de ROS: o mesmo modulo roda no carro, no FSDS e no
-simulador 2D, e o analisador (Tests/analysis/analyze_runs.py) le
+simulador 2D, e o analisador (tests/analysis/analyze_runs.py) le
 qualquer um dos tres.
 
 Uso:
@@ -38,13 +38,23 @@ CONSOLE_EVENTS = {
 }
 
 
-RUNS_ROOT = os.path.join(os.path.expanduser("~"), "Mapping2026", "runs")
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
 
 
 def _default_run_dir():
-    """Sem MAPPING_RUN_DIR: usa o run aberto pelo run.sh (arquivo CURRENT,
+    """Sem MAPPING_RUN_DIR: usa o run aberto pelo rodar_simulacao.sh (arquivo CURRENT,
     se tiver menos de 6 h), para processos abertos em outros terminais
     cairem na mesma pasta. Senao cria uma pasta nova."""
+    RUNS_ROOT = os.path.join(_raiz(), "runs")
     cur = os.path.join(RUNS_ROOT, "CURRENT")
     try:
         if time.time() - os.path.getmtime(cur) < 6 * 3600:
@@ -79,7 +89,7 @@ class Telemetry:
                  console=True, enabled=True):
         """
         source : nome do processo/arquivo (carNode, fsdsBridge, loopMonitor, sim2d)
-        run_dir: pasta do run (default: $MAPPING_RUN_DIR ou ~/Mapping2026/runs/<ts>)
+        run_dir: pasta do run (default: $MAPPING_RUN_DIR ou <raiz>/runs/<ts>)
         clock  : funcao sem argumentos que retorna o tempo em s (sim 2D injeta
                  o relogio simulado); default = monotonic desde a criacao
         logger : objeto com .info(str) (ex.: node.get_logger()); default print

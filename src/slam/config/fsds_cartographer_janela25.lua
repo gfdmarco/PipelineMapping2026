@@ -1,14 +1,14 @@
--- COPIA (07/12) do lua de mapeamento SLAM/SLAM/src/first_slam/first_slam/config/fsds_cartographer.lua
+-- COPIA (07/12) do lua de mapeamento src/slam/config/fsds_cartographer.lua
 -- (md5 b104eecdd71fbedfd15c36d6b6d9470a, o mesmo arquivado nos runs v2_* de 07/12),
 -- com UMA mudanca: fast_correlative_scan_matcher.linear_search_window 7 -> 2.5 m (ver abaixo).
--- So para teste no replay da v2, modo b: ./replay_v2.sh --modo b --lua fsds_cartographer_janela25.lua <bag>
+-- So para teste no replay da v2, modo b: ./rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua <bag>
 include "map_builder.lua"
 include "trajectory_builder.lua"
 
 -- Frames: map (Cartographer) -> odom (INS: sbg_mock no FSDS, sbg_device no
 --         carro; odometria = /imu/odometry, TF odom->base_link do driver)
 --         -> base_link (pawn center do FSDS, NO CHAO) -> lidar_link
---         (TF estatica do run.sh: x=0.45, z=0.55, igual ao Lidar1 do settings.json)
+--         (TF estatica do rodar_simulacao.sh: x=0.45, z=0.55, igual ao Lidar1 do settings.json)
 --         base_link -> imu_link (identidade): o child_frame_id do
 --         /imu/odometry e o frame da IMU, e o Cartographer precisa dessa TF.
 options = {
@@ -56,9 +56,10 @@ TRAJECTORY_BUILDER_2D.use_imu_data = false
 TRAJECTORY_BUILDER_2D.use_online_correlative_scan_matching = true
 
 -- Ajustes para "so cones" (Lidar1 do FSDS: 4 feixes, ~15-40 pontos de cone
+--   (settings.json atual: 32 feixes, +-15 graus, conferido no bag de 08/12/2026)
 -- por scan). Escolhidos rodando a BIBLIOTECA do Cartographer offline com a
 -- geometria real da pista/LiDAR, arfagem, ruido, deriva de odometria e
--- atraso de horario (Tests/offline/). Com os valores padrao (janela de 20
+-- atraso de horario (tests/offline/). Com os valores padrao (janela de 20
 -- graus, grade de 5 cm) o casamento de scans escolhe rotacoes erradas
 -- quando o horario da nuvem atrasa; com estes, o erro do mapa (alinhado)
 -- ficou em 0.2-0.3 m em todos os cenarios, contra 0.4 m da odometria crua.

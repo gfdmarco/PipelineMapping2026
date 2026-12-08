@@ -1,5 +1,5 @@
 """Testes de convencao de eixos e da logica de volta (rodam sem ROS):
-    cd ~/Mapping2026/Pipeline/src/autonomous_vehicle && python3 -m pytest test/test_conventions.py -q
+    cd src/pipeline/autonomous_vehicle && python3 -m pytest test/test_conventions.py -q
 """
 import math
 

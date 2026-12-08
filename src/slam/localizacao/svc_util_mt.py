@@ -1,6 +1,6 @@
 """svc_util_mt.py -- esperas com timeout e erro claro para o troca_v2.py (A10 v2).
 
-Mesma semantica do ../localizacao/rcl_timeout_util.py (v1), mas para uso de
+Mesma semantica do rcl_timeout_util.py (v1, mesma pasta), mas para uso de
 uma thread COMUM enquanto um MultiThreadedExecutor gira o no em outra thread.
 O rcl_timeout_util da v1 chama rclpy.spin_once(node), o que daria conflito com
 o executor (o no ja esta sendo girado). Aqui ninguem chama spin: a resposta do

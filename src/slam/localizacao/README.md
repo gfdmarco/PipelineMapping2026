@@ -1,18 +1,18 @@
 # A10 v2: troca automática para localização pura numa execução só (replay)
 
-A v1 (`../localizacao/`) usou duas execuções: a Fase A pausava o bag no fim da volta 3, detectado pelo GT, e a Fase B recomeçava com `--start-offset`. Ao vivo não dá para pausar o bag, e não existe GT. A v2 faz a troca **com o bag tocando sem parar** e decide **só com a pose do próprio Cartographer**. O GT é usado apenas pelo `compare_v2.py`, para medir.
+A v1 (`docs/registros/localizacao_v1.md`) usou duas execuções: a Fase A pausava o bag no fim da volta 3, detectado pelo GT, e a Fase B recomeçava com `--start-offset`. Ao vivo não dá para pausar o bag, e não existe GT. A v2 faz a troca **com o bag tocando sem parar** e decide **só com a pose do próprio Cartographer**. O GT é usado apenas pelo `compare_v2.py`, para medir.
 
-Nada fora desta pasta é alterado. Da v1 são reaproveitados, sem edição: `fsds_cartographer_localization.lua`, `static_tf_replay.py` e as funções de pose do `fase_b_start.py`. Também se reaproveita o `../compare_runs.py`.
+Da v1 são reaproveitados, sem edição: `src/slam/config/fsds_cartographer_localization.lua`, `tests/replay/static_tf_replay.py` e as funções de pose do `fase_b_start.py` (nesta pasta). Também se reaproveita o `tests/replay/compare_runs.py`.
 
 | Arquivo | O que faz |
 |---|---|
 | `troca_v2.py` | Porta de nuvens e odometria, detecção do fim da volta 3 e da reta, sequência de troca, acompanhamento da trajetória 0 |
 | `svc_util_mt.py` | Esperas de serviço/condição com 20 s e erro claro, para uso fora do executor |
-| `replay_v2.sh` | Sobe tudo, reinicia o Cartographer no modo (a) e encerra tudo em qualquer saída |
-| `compare_v2.py` | Voltas 4–17 contra a v1; métricas da troca |
-| `vinculos_v2.py` | Vínculos aceitos pelo Cartographer (log): os que discordam da pose, por volta, e quais viraram salto |
-| `fsds_cartographer_janela25.lua` | Cópia do lua de mapeamento com `linear_search_window` = 2,5 m (teste no modo b) |
-| `run_sh.patch` | Liga a v2 no `run.sh` com `--localizacao` (aplicar com `git apply`; ver "Ao vivo") |
+| `tests/rodar_replay_localizacao.sh` | Sobe tudo, reinicia o Cartographer no modo (a) e encerra tudo em qualquer saída |
+| `tests/replay/compare_v2.py` | Voltas 4–17 contra a v1; métricas da troca |
+| `tests/replay/vinculos_v2.py` | Vínculos aceitos pelo Cartographer (log): os que discordam da pose, por volta, e quais viraram salto |
+| `src/slam/config/fsds_cartographer_janela25.lua` | Cópia do lua de mapeamento com `linear_search_window` = 2,5 m (teste no modo b) |
+| `tests/rodar_simulacao.sh` | Liga a v2 com `--localizacao` (ver "Ao vivo") |
 
 ## Os dois desenhos (`--modo a|b`)
 
@@ -47,31 +47,31 @@ Nada fora desta pasta é alterado. Da v1 são reaproveitados, sem edição: `fsd
 O `MultiThreadedExecutor` (4 threads) gira a porta (um grupo), a detecção (outro grupo) e as respostas de serviço (`ReentrantCallbackGroup`). O `TransformListener` tem thread própria. A sequência de troca roda numa `threading.Thread` que nunca chama `spin` (`svc_util_mt.py`). Assim, nuvens, odometria e TF continuam chegando durante as chamadas de serviço.
 
 ## Como rodar
-`--lua <arquivo>` troca o lua de mapeamento. O caminho pode ser relativo a esta pasta, e a opção só vale no modo b (ver o teste abaixo).
+`--lua <arquivo>` troca o lua de mapeamento. O caminho pode ser relativo a `src/slam/config`, e a opção só vale no modo b (ver o teste abaixo).
 ```bash
-cd ~/Mapping2026/Tests/Tests/replay/localizacao_v2
-./replay_v2.sh --modo b ~/Mapping2026/runs/20261107_145701/bag
-./replay_v2.sh --modo a ~/Mapping2026/runs/20261107_145701/bag
-./replay_v2.sh --modo b ~/Mapping2026/runs/20261122_100543/bag
-./replay_v2.sh --modo a ~/Mapping2026/runs/20261122_100543/bag
+cd tests          # a partir da raiz do mapping_cartographer
+./rodar_replay_localizacao.sh --modo b ../runs/20261107_145701/bag
+./rodar_replay_localizacao.sh --modo a ../runs/20261107_145701/bag
+./rodar_replay_localizacao.sh --modo b ../runs/20261122_100543/bag
+./rodar_replay_localizacao.sh --modo a ../runs/20261122_100543/bag
 ```
-Cada execução cria `~/Mapping2026/runs/v2_<modo>_<run_id>_<ts>/` com:
+Cada execução cria `runs/v2_<modo>_<run_id>_<ts>/` com:
 - `eventos_v2.jsonl`: cada passo, com `t_sim` e `t_wall`;
 - `loopMonitor.jsonl`;
 - `v2_tf/`: bag com `/tf` e `/tracked_pose`;
 - `mapa_v2.pbstream` (modo a);
 - os `.log` de cada nó e as sentinelas.
 
-O RViz é opcional (`../fsds_replay.rviz`, com `use_sim_time:=true`).
+O RViz é opcional (`tests/replay/fsds_replay.rviz`, com `use_sim_time:=true`).
 
 Todas as esperas têm 20 s e mensagem clara. Qualquer saída, inclusive Ctrl+C e erro, encerra **todos** os processos, inclusive o `ros2 bag play`: primeiro SIGINT, depois até 20 s de espera, depois SIGKILL, com aviso de quem precisou de KILL e uma conferência final.
 
 ## Comparar
 ```bash
-python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261107_145701_<ts> \
-    ~/Mapping2026/runs/fase_b_20261107_145701_20261122_014626 ~/Mapping2026/runs/20261107_145701/bag
-python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261122_100543_<ts> \
-    ~/Mapping2026/runs/fase_b_20261122_100543 ~/Mapping2026/runs/20261122_100543/bag
+python3 replay/compare_v2.py ../runs/v2_<modo>_20261107_145701_<ts> \
+    ../runs/fase_b_20261107_145701_20261122_014626 ../runs/20261107_145701/bag
+python3 replay/compare_v2.py ../runs/v2_<modo>_20261122_100543_<ts> \
+    ../runs/fase_b_20261122_100543 ../runs/20261122_100543/bag
 ```
 1. **Voltas 4–17:** `err_map` mediana e p95, v2 contra a Fase B da v1. FALHA só quando a mediana da v2 **piora** mais de 0,5 m contra a v1 (Δ > +0,5 m). Se melhora mais que isso, a volta aparece como "melhor" e passa. Aparece ALERTA se o p95 piorar mais de 0,5 m.
 2. **Troca:**
@@ -91,13 +91,13 @@ python3 compare_v2.py ~/Mapping2026/runs/v2_<modo>_20261122_100543_<ts> \
 ## Teste: janela de busca de 2,5 m (modo b)
 Nos 4 runs de 07/12, 11 a 15% dos vínculos entre as trajetórias 1 e 0 discordavam da pose em mais de 3 m. Eles formam dois grupos: ~3,5–4,7 m e ~7,3–8,7 m, ou seja, um e dois espaçamentos de cone (casamento deslocado). Todos vieram da busca local, com janela de 7 m (padrão) e `min_score` 0,80. Quase nenhum virou salto: só o pico da volta 17 do modo b no bag 2. Nas voltas 1 a 3, o maior fechamento correto corrigiu 0,97 m.
 
-O `fsds_cartographer_janela25.lua` é uma cópia do lua de mapeamento de `first_slam/config` com uma única linha nova: `POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher.linear_search_window = 2.5`. Só vale no modo b, em que o POSE_GRAPH inteiro vem do lua de mapeamento. A janela vale desde a volta 1.
+O `fsds_cartographer_janela25.lua` é uma cópia do lua de mapeamento `src/slam/config/fsds_cartographer.lua` com uma única linha nova: `POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher.linear_search_window = 2.5`. Só vale no modo b, em que o POSE_GRAPH inteiro vem do lua de mapeamento. A janela vale desde a volta 1.
 ```bash
-./replay_v2.sh --modo b --lua fsds_cartographer_janela25.lua ~/Mapping2026/runs/20261107_145701/bag
-./replay_v2.sh --modo b --lua fsds_cartographer_janela25.lua ~/Mapping2026/runs/20261122_100543/bag
-python3 compare_v2.py <run> <fase_b_v1> <bag>      # contra a v1
-python3 ../compare_runs.py <run_b_atual> <run>     # voltas 1-17 contra o modo b de 07/12
-python3 vinculos_v2.py --lim 1.0 <run_b_atual> <run>   # vínculos > 1 m antes e depois
+./rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua ../runs/20261107_145701/bag
+./rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua ../runs/20261122_100543/bag
+python3 replay/compare_v2.py <run> <fase_b_v1> <bag>      # contra a v1
+python3 replay/compare_runs.py <run_b_atual> <run>     # voltas 1-17 contra o modo b de 07/12
+python3 replay/vinculos_v2.py --lim 1.0 <run_b_atual> <run>   # vínculos > 1 m antes e depois
 ```
 O run sai em `runs/v2_b_<run_id>_<ts>_fsds_cartographer_janela25/`. Para aceitar:
 - nenhuma volta de 1 a 17 piora mais de 0,5 m na mediana, contra o run b de 07/12 e contra a v1;
@@ -108,13 +108,13 @@ O run sai em `runs/v2_b_<run_id>_<ts>_fsds_cartographer_janela25/`. Para aceitar
 
 **Pendência antes do carro real:** medir a recuperação de uma pose inicial errada em mais de 2,5 m. No modo a, bag 1, a pose inicial ficou ~3,5 m errada e foi corrigida por vínculos corretos de 3,5 a 3,9 m, que a janela de 2,5 m não acharia mais. A correção ficaria para a busca global, que só entra depois de 10 s sem vínculo entre as trajetórias e com `global_sampling_ratio` de 0,003. O teste é um run com a pose inicial deslocada de propósito em ~3 m, o que exige um parâmetro de teste no `troca_v2.py`.
 
-## Ao vivo (`run.sh --localizacao`, modo b, janela de 2,5 m), 07/12
-O `run.sh` com `--localizacao` (depois de `git apply replay/localizacao_v2/run_sh.patch` em `Tests/Tests`):
+## Ao vivo (`rodar_simulacao.sh --localizacao`, modo b, janela de 2,5 m), 07/12
+O `rodar_simulacao.sh` com `--localizacao`:
 - sobe o Cartographer com `fsds_cartographer_janela25.lua`, lendo `/v2/*`;
 - sobe o `troca_v2.py` com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`);
 - sobe um vigia.
 
-Sem a flag, o script faz o mesmo que antes. A única linha comum é o `troca_v2.py` em `PATTERNS`, que só mata sobras de runs anteriores. CarNode, core.py, loop_monitor e os lua não mudam. O bag grava os mesmos tópicos (`/mapping/*`), então o run pode ser repetido com o `replay_v2.sh`.
+Sem a flag, o script faz o mesmo que antes. A única linha comum é o `troca_v2.py` em `PATTERNS`, que só mata sobras de runs anteriores. CarNode, core.py, loop_monitor e os lua não mudam. O bag grava os mesmos tópicos (`/mapping/*`), então o run pode ser repetido com o `rodar_replay_localizacao.sh`.
 
 Os parâmetros novos têm padrão desligado, então o replay se comporta como antes:
 - `ao_vivo` (False). Só no modo b.
@@ -128,7 +128,7 @@ Os parâmetros novos têm padrão desligado, então o replay se comporta como an
 - `esperar_voltas_carnode` (0): a busca pela reta só começa depois de N mensagens em `/mapping/lap_closed`. O CarNode publica uma por volta, inclusive a 1, e congela o mapa ao fechar a 3ª. Nos runs ao vivo de 07/11 e 22/11, o congelamento caiu 0,5 s antes e 0,1 s **depois** da troca do replay. Uma troca antes do congelamento deixaria detecções das voltas 1–3 além do último nó da trajetória 0, e o `pose_at` do reproject as fixaria nesse nó.
 - `troca_max_s` (0 = desligado): orçamento contado do fechamento da porta. Cada passo usa esse valor como prazo no lugar de 20 s. No replay a troca levou 0,10–0,16 s. No aborto, a drenagem do que ficou retido soma ~5 ms por mensagem.
 
-**Vigia (`run.sh`):** a cada 0,2 s olha se existe `V2_ERROR` ou se o `troca_v2.py` morreu (sem a porta, o Cartographer fica sem dados). Nesses casos:
+**Vigia (`rodar_simulacao.sh`):** a cada 0,2 s olha se existe `V2_ERROR` ou se o `troca_v2.py` morreu (sem a porta, o Cartographer fica sem dados). Nesses casos:
 - imprime `ERRO A10:` com a mensagem;
 - manda SIGINT ao CarNode, cujo `finally` aplica `brake=1.0`;
 - o resto do pipeline e o bag continuam.
@@ -154,4 +154,4 @@ O caminho do replay (parâmetros padrão) também foi conferido.
 
 ## Fora do escopo
 - Segurar o último `map->odom` durante o buraco do modo (a) ao vivo.
-- Watchdog da idade da TF `map` no próprio CarNode: no carro real, ele substitui o vigia do `run.sh`.
+- Watchdog da idade da TF `map` no próprio CarNode: no carro real, ele substitui o vigia do `rodar_simulacao.sh`.

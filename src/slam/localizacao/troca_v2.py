@@ -22,7 +22,7 @@ Papeis:
               mudarem e estabilizarem, no maximo OPT_WAIT_MAX_S; se nao mudarem,
               registra otimizacao_nao_observada e segue) ->
               /write_state -> RESTART_REQUEST -> espera RESTARTED (o
-              replay_v2.sh mata e sobe o no com -load_frozen_state) ->
+              rodar_replay_localizacao.sh mata e sobe o no com -load_frozen_state) ->
               /get_trajectory_states repetido ate a trajetoria 0 FROZEN
       /trajectory_query 0 -> A (1o no), L (ultimo no, carimbo t_L)
       C = nuvem retida mais recente (carimbo t_C = origem do frame local da
@@ -37,14 +37,14 @@ Papeis:
           aberta
   * ACOMPANHAMENTO: depois da troca, consulta a trajetoria 0 a cada
     MONITOR_PERIOD_S (a 1a apos 1 s) e registra o deslocamento medio/maximo
-    dos nos contra o instantaneo da troca; quando o replay_v2.sh escreve
+    dos nos contra o instantaneo da troca; quando o rodar_replay_localizacao.sh escreve
     BAG_ENDED, faz a consulta final e escreve FINAL_DONE.
 
 Sentinelas em out_dir: V2_READY, RESTART_REQUEST/RESTARTED (modo a),
 V2_SWITCH_DONE, V2_ERROR (com a mensagem), BAG_ENDED/FINAL_DONE.
 Eventos em out_dir/eventos_v2.jsonl (t_sim e t_wall em cada linha).
 
-AO VIVO (run.sh --localizacao; so modo b). Os padroes dos parametros abaixo
+AO VIVO (rodar_simulacao.sh --localizacao; so modo b). Os padroes dos parametros abaixo
 reproduzem o comportamento do replay, que nao muda:
   * ao_vivo:=true  -- a porta nunca morre por um erro ANTES do finish:
       - falha do run_ready ou do acompanhamento vira 'aviso' (V2_AVISO);
@@ -55,7 +55,7 @@ reproduzem o comportamento do replay, que nao muda:
         tentativa, sentinela V2_ABORTADA) e confere por ABORT_CONFIRM_S mais;
         se a 0 deixar de ser ACTIVE nesse tempo (o finish atrasado foi
         processado), ou se o Cartographer nao responder, fail() -> V2_ERROR;
-      - falha depois do finish: fail() -> V2_ERROR e o no sai (o run.sh freia
+      - falha depois do finish: fail() -> V2_ERROR e o no sai (o rodar_simulacao.sh freia
         o carro).
     Sem use_sim_time: os carimbos sao de parede e o campo t_sim dos eventos
     guarda a hora de parede.
@@ -95,10 +95,9 @@ from cartographer_ros_msgs.srv import (FinishTrajectory, GetTrajectoryStates,
 
 from svc_util_mt import StepError, call, call_once, wait_until
 
-# Funcoes de pose 3D da v1 (reaproveitadas sem editar o arquivo).
-V1_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                      'localizacao')
-sys.path.insert(0, V1_DIR)
+# Funcoes de pose 3D da v1 (reaproveitadas sem editar o arquivo), na mesma pasta.
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from fase_b_start import pose_compose, pose_inverse, pose_msg_to_arrays  # noqa: E402
 
 STEP_TIMEOUT_S = 20.0
@@ -154,7 +153,7 @@ class Troca(Node):
         p = self.declare_parameter
         p('modo', '')
         p('out_dir', '')
-        p('loc_config_dir', V1_DIR)
+        p('loc_config_dir', os.path.join(os.path.dirname(HERE), 'config'))
         p('loc_config_basename', 'fsds_cartographer_localization.lua')
         p('far_m', 50.0)
         p('near_m', 5.0)
@@ -798,7 +797,7 @@ class Troca(Node):
 
         self.sentinel('RESTART_REQUEST')
         wait_until(lambda: self.has_sentinel('RESTARTED'),
-                   "replay_v2.sh reiniciar o cartographer_node (sentinela RESTARTED)",
+                   "rodar_replay_localizacao.sh reiniciar o cartographer_node (sentinela RESTARTED)",
                    STEP_TIMEOUT_S, period_s=0.05)
         self.event('reiniciado')
         n = self.wait_traj0_state(TrajectoryStates.FROZEN,
@@ -887,7 +886,7 @@ def main():
             # rclpy.ok() falso = encerramento normal (SIGINT), nao e erro
             if node.ao_vivo and not th.is_alive() and rclpy.ok():
                 # um callback levantou excecao e o executor parou: a porta
-                # nao repassa mais nada -> erro claro (o run.sh freia o carro)
+                # nao repassa mais nada -> erro claro (o rodar_simulacao.sh freia o carro)
                 node.fail("o executor parou (excecao num callback; ver troca_v2.log)")
     except KeyboardInterrupt:
         pass

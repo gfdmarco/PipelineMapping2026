@@ -42,7 +42,7 @@ Modelo de erro (mock.error_model): 'ins' (Ellipse2-D, ver sbg_model.py),
 Telemetria: <MAPPING_RUN_DIR>/sbgMock.jsonl (evento 'odom' com gt/od no frame
 do mundo, o mesmo formato que o analyze_runs.py lia do fsdsBridge).
 
-Uso (o run.sh ja faz):
+Uso (o rodar_simulacao.sh ja faz):
   python3 sbg_mock.py --ros-args --params-file sbg_mock.yaml
 """
 import math
@@ -63,7 +63,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telemetry import Telemetry  # noqa: E402
 import sbg_model as M  # noqa: E402
 
-fsds_lib_path = os.path.join(os.path.expanduser("~"), "Formula-Student-Driverless-Simulator", "python")
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 

@@ -38,7 +38,7 @@ Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     o tipo desse topico para PoseArray (hoje e Float32MultiArray: com o tipo errado
     nada chega e o watchdog freia). Cone com NaN/inf e descartado.
     Telemetria 'cones_contrato' a cada 5 s: idade (chegada - carimbo), descartes.
-    Ver Tests/Tests/replay/contrato_cones/INTERFACES.md.
+    Ver docs/INTERFACES.md.
     use_internal_perception  (False) True = YOLO proprio (modo antigo)
     min_distance_traveled_m / position_threshold_m / heading_threshold_deg /
     rearm_distance_m         detector de volta
@@ -63,7 +63,7 @@ from std_msgs.msg import Bool, Float32MultiArray, MultiArrayDimension, String
 from nav_msgs.msg import Path, Odometry
 from geometry_msgs.msg import PoseStamped, PoseArray
 from tf2_ros import Buffer, TransformListener, TransformException
-from cartographer_ros_msgs.srv import TrajectoryQuery   # vem do source do workspace SLAM
+from cartographer_ros_msgs.srv import TrajectoryQuery   # vem do apt (ros-humble-cartographer-ros)
 
 from .core import Mission, TRACK
 from . import globalPlanning
@@ -71,7 +71,22 @@ from .frames import yaw_from_quat, wrap_angle
 from .telemetry import Telemetry
 from .coneMapper import ConeMapper
 
-fsds_lib_path = os.path.join(os.path.expanduser("~"), "Formula-Student-Driverless-Simulator", "python")
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
@@ -119,7 +134,7 @@ class CarNode(Node):
         # memoria curta de cones (s) para a rota LOCAL (EXPLORE e fallback do
         # TRACK), no frame odom com a pose no carimbo; 0 = so o frame atual.
         # Desligar: local_memory_s:=0.0 (o Humble rejeita o inteiro 0 num
-        # parametro DOUBLE e o no nao sobe). Replay: so com replay.sh --rate 1
+        # parametro DOUBLE e o no nao sobe). Replay: so com rodar_replay.sh --rate 1
         # (a janela e em segundos de parede, ver localMemory.py).
         p('local_memory_s', 5.0)
         g = lambda n: self.get_parameter(n).value

@@ -1,6 +1,6 @@
 """Remocao de chao por plano ajustado a cada nuvem (sem ROS, testavel offline).
 
-(Copia de simulator_comunication/ground_filter.py: o bridge usa para a
+(Copia de src/simulacao/ground_filter.py: o bridge usa para a
 percepcao interna, o cloud_leveler usa para o Cartographer -- no FSDS e no carro.)
 
 Por que: o Lidar1 do FSDS tem 4 feixes (-5..+5 graus) a 0.55 m; os dois de
