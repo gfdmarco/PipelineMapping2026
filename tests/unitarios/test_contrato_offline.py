@@ -2,10 +2,8 @@
 """test_contrato_offline.py -- testes do contrato de cones (Etapa 5) no CarNode.
 
 Uso (com o ROS e o SLAM carregados por source):
-    source /opt/ros/humble/setup.bash
-    source ~/Mapping2026/SLAM/SLAM/install/setup.bash   # cartographer_ros_msgs (teste de QoS)
-    python3 test_contrato_offline.py --alvo orig   # carNode_orig.py (codigo atual do Pipeline)
-    python3 test_contrato_offline.py --alvo novo   # carNode.py (com o patch)
+    source /opt/ros/humble/setup.bash   # cartographer_ros_msgs (teste de QoS) vem do apt
+    python3 test_contrato_offline.py --alvo novo   # carNode.py do pacote
 
 Os testes chamam CarNode._cb_cones_pa num objeto falso (relogio controlado),
 exceto o de QoS, que sobe o CarNode de verdade (fsds com stub) e publica com
@@ -258,7 +256,7 @@ def resumo_final_destroy_node(mod):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--alvo', choices=('orig', 'novo'), required=True)
+    ap.add_argument('--alvo', choices=('novo',), required=True)
     ap.add_argument('-v', action='store_true', help='traceback das falhas')
     a = ap.parse_args()
     mod = H.load_carnode(a.alvo)

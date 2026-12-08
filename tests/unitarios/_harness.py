@@ -1,8 +1,8 @@
 """Harness comum dos testes do contrato de cones (sem FSDS, sem spin).
 
-load_carnode(alvo): importa carNode_orig.py ('orig') ou carNode.py ('novo')
-desta pasta como autonomous_vehicle.carNode, com o resto do pacote vindo do
-Pipeline e o modulo fsds substituido por um stub.
+load_carnode(alvo): importa o carNode.py do pacote real ('novo', o unico alvo)
+como autonomous_vehicle.carNode_novo, com o resto do pacote vindo de
+src/pipeline e o modulo fsds substituido por um stub.
 fake_self(mod): objeto minimo para chamar CarNode._cb_cones_pa / _cb_cones
 sem instanciar o no (relogio controlado, process/tele gravando).
 """
@@ -16,8 +16,24 @@ sys.dont_write_bytecode = True
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG_DIR = os.path.expanduser('~/Mapping2026/Pipeline/src/autonomous_vehicle/autonomous_vehicle')
-FILES = {'orig': 'carNode_orig.py', 'novo': 'carNode.py'}
+
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+PKG_DIR = os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle', 'autonomous_vehicle')
+FILES = {'novo': os.path.join(PKG_DIR, 'carNode.py')}
 
 
 def _fsds_stub():
@@ -45,7 +61,7 @@ def load_carnode(alvo):
     name = f'autonomous_vehicle.carNode_{alvo}'
     if name in sys.modules:
         return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, FILES[alvo]))
+    spec = importlib.util.spec_from_file_location(name, FILES[alvo])
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """test_reproject_offline.py -- teste offline (sem FSDS, sem executor) do
-reproject forcado do carNode_novo.py.
+reproject forcado do carNode.py.
 
-Carrega carNode_novo.py como modulo do pacote autonomous_vehicle real (core,
-coneMapper, frames de Pipeline/, so leitura; sem gerar .pyc la) com um modulo
+Carrega carNode.py como modulo do pacote autonomous_vehicle real (core,
+coneMapper, frames de src/pipeline, so leitura; sem gerar .pyc la) com um modulo
 fsds falso, cria o CarNode sem Node.__init__ e injeta relogio, TF, telemetria
 e respostas do /trajectory_query.
 
-Uso: source /opt/ros/humble/setup.bash && source ~/Mapping2026/SLAM/SLAM/install/setup.bash
+Uso: source /opt/ros/humble/setup.bash   # cartographer_ros_msgs vem do apt
      python3 test_reproject_offline.py
 """
 import sys
-sys.dont_write_bytecode = True          # nada de __pycache__ em Pipeline/
+sys.dont_write_bytecode = True          # nada de __pycache__ no pacote
 
 import importlib.util
 import os
@@ -21,19 +21,35 @@ import types
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG_DIR = os.path.expanduser('~/Mapping2026/Pipeline/src/autonomous_vehicle/autonomous_vehicle')
+
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+PKG_DIR = os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle', 'autonomous_vehicle')
 
 pkg = types.ModuleType('autonomous_vehicle')
 pkg.__path__ = [PKG_DIR]
 sys.modules['autonomous_vehicle'] = pkg
 sys.modules['fsds'] = types.ModuleType('fsds')
-# core_novo.py no lugar do core.py do pacote (o carNode_novo depende dele)
-_cs = importlib.util.spec_from_file_location('autonomous_vehicle.core', os.path.join(HERE, 'core_novo.py'))
+# core.py do pacote (o carNode depende dele)
+_cs = importlib.util.spec_from_file_location('autonomous_vehicle.core', os.path.join(PKG_DIR, 'core.py'))
 _core = importlib.util.module_from_spec(_cs)
 sys.modules['autonomous_vehicle.core'] = _core
 _cs.loader.exec_module(_core)
-spec = importlib.util.spec_from_file_location('autonomous_vehicle.carNode_novo',
-                                              os.path.join(HERE, 'carNode_novo.py'))
+spec = importlib.util.spec_from_file_location('autonomous_vehicle.carNode',
+                                              os.path.join(PKG_DIR, 'carNode.py'))
 cn = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = cn
 spec.loader.exec_module(cn)

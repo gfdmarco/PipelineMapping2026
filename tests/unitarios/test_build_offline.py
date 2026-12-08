@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """test_build_offline.py -- teste offline (sem FSDS, sem executor) do build da
-trajetoria fora do lock no TRACK (core_novo.py + carNode_novo.py).
+trajetoria fora do lock no TRACK (core.py + carNode.py do pacote).
 
-Mission REAL do core_novo.py (defer_track_builds=True); GlobalPlanner trocado
+Mission REAL do core.py (defer_track_builds=True); GlobalPlanner trocado
 por um duble que registra as chamadas, mede se o self.lock esta livre durante
 o calculo e pode dormir, falhar ou mexer no Mission no meio do calculo.
 
-Uso: source /opt/ros/humble/setup.bash && source ~/Mapping2026/SLAM/SLAM/install/setup.bash
+Uso: source /opt/ros/humble/setup.bash   # cartographer_ros_msgs vem do apt
      python3 test_build_offline.py
 """
 import sys
-sys.dont_write_bytecode = True          # nada de __pycache__ em Pipeline/
+sys.dont_write_bytecode = True          # nada de __pycache__ no pacote
 
 import importlib.util
 import os
@@ -21,7 +21,23 @@ import types
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG_DIR = os.path.expanduser('~/Mapping2026/Pipeline/src/autonomous_vehicle/autonomous_vehicle')
+
+
+def _raiz():
+    """Raiz do mapping_cartographer: MAPPING_ROOT ou a pasta acima que tem .mapping_root."""
+    if os.environ.get("MAPPING_ROOT"):
+        return os.environ["MAPPING_ROOT"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    while d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".mapping_root")):
+            return d
+        d = os.path.dirname(d)
+    raise RuntimeError("Raiz do mapping_cartographer nao encontrada: defina MAPPING_ROOT")
+
+
+ROOT = _raiz()
+ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
+PKG_DIR = os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle', 'autonomous_vehicle')
 
 pkg = types.ModuleType('autonomous_vehicle')
 pkg.__path__ = [PKG_DIR]
@@ -30,15 +46,15 @@ sys.modules['fsds'] = types.ModuleType('fsds')
 
 
 def _load(name, fname):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, fname))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(PKG_DIR, fname))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-core = _load('autonomous_vehicle.core', 'core_novo.py')
-cn = _load('autonomous_vehicle.carNode_novo', 'carNode_novo.py')
+core = _load('autonomous_vehicle.core', 'core.py')
+cn = _load('autonomous_vehicle.carNode', 'carNode.py')
 from autonomous_vehicle.coneMapper import ConeMapper      # noqa: E402
 from autonomous_vehicle import globalPlanning             # noqa: E402
 
