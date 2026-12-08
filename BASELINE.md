@@ -107,3 +107,108 @@ Troca:
 
 - Pelo critério original (|Δ mediana| ≤ 0,5 m), o modo b falhou no bag 1 nas voltas 4 a 6 (Δ = −0,65 / −0,51 / −0,51 m) por ficar **melhor** que a v1, não pior. O compare_v2.py passou a reprovar só quando a mediana piora mais de 0,5 m; por esse critério, os 4 runs passam.
 - Decisão (07/12): modo b. Voltar ao modo a se, em outra pista ou log, o b deformar o mapa ou degradar as voltas finais; o resultado do b vem de só 2 bags.
+## A10 v2 ao vivo (run.sh --localizacao), 07/12
+
+Configuração: modo b, `fsds_cartographer_janela25.lua` (`linear_search_window` = 2,5 m), `troca_v2.py` com `ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3`. Patch: `replay/localizacao_v2/run_sh.patch`. CarNode, core.py e loop_monitor sem mudança.
+
+- Runs:
+  - 20261207_222014 (8 voltas, curto)
+  - 20261207_224554 (17 voltas)
+- Baseline: 20261107_145701 (sem localização pura).
+- Análise só de leitura dos jsonl, do `cartographer.log` e do bag (que não grava `/tf`).
+
+### Critérios (run de 17 voltas, 20261207_224554)
+| Critério | Resultado |
+|---|---|
+| Troca sozinha depois da volta 3, sem `V2_ABORTADA`/`V2_ERROR` | Passou. Gatilho 1,0 s depois do congelamento do mapa no CarNode (volta 3), na reta (2,1 °/s); 0,16 s de parede; sem `V2_AVISO`. No run curto: 0,74 s depois do congelamento, 0,165 s. |
+| Fila do SLAM global sem crescer depois da troca | Passou. Máximo de 2 (por volta: 0) da volta 4 à 17; no run curto, máximo de 1. O baseline ao vivo chegou a 2660. |
+| Voltas 13–17 perto de 1 m (alinhado) | Passou. Mediana de 0,38–0,66 m, p95 de 1,12–1,43 m; lateral com mediana de 0,19–0,29 m. O baseline teve 18–25 m. |
+| Cones derrubados ≤ 115 | Passou. 18 nas 17 voltas, contra 110 do baseline nas mesmas voltas (115 no total). |
+| Deslocamento da trajetória 0 | 25 registros periódicos (a cada 30 s): média de 0,016–0,051 m, máximo de 0,11–0,15 m, sem tendência. O final não foi gravado (ver pendências). |
+
+### Erro de pose por volta, com alinhamento rígido
+O frame `map` sai girado em relação ao GT. O alinhamento é uma transformação rígida única (x, y, yaw), ajustada nas voltas 2–3 sobre os `slam_status` (pm × gt):
+
+| Run | Giro | Translação |
+|---|---|---|
+| 20261207_224554 | +1,18° | (−0,57; +0,04) m |
+| 20261207_222014 | +1,64° | (−0,42; −0,01) m |
+| 20261107_145701 | +0,58° | (−0,26; −0,10) m |
+
+Sem alinhar, o erro fica em ~1,8–2,6 m em todas as voltas, mas é só esse giro. Os valores abaixo estão em metros e são medianas por volta. O longitudinal positivo (à frente) cresce com a velocidade (~0,1 s) e vem do atraso de amostragem do GT; o lateral é a medida confiável.
+
+| Volta | 17 voltas: alinhado med / p95 | 17 voltas: \|lat\| med / p95 | 8 voltas: alinhado med | 8 voltas: \|lat\| med | Baseline: alinhado med | Baseline: \|lat\| med / p95 |
+|---|---|---|---|---|---|---|
+| 1 | 0,39 / 0,67 | 0,15 / 0,39 | 0,43 | 0,27 | 0,60 | 0,25 / 0,89 |
+| 2 | 0,50 / 1,00 | 0,28 / 0,70 | 0,51 | 0,27 | 0,45 | 0,24 / 0,75 |
+| 3 | 0,65 / 1,24 | 0,25 / 0,64 | 0,44 | 0,14 | 0,75 | 0,28 / 0,61 |
+| 4 | 0,60 / 1,36 | 0,25 / 0,80 | 0,95 | 0,22 | 1,32 | 0,35 / 0,64 |
+| 5 | 0,52 / 1,16 | 0,21 / 0,48 | 0,88 | 0,19 | 1,14 | 0,30 / 0,89 |
+| 6 | 0,52 / 1,17 | 0,20 / 0,54 | 0,89 | 0,33 | 1,75 | 0,41 / 1,15 |
+| 7 | 0,67 / 1,20 | 0,25 / 0,74 | 0,81 | 0,11 | 1,38 | 0,24 / 0,94 |
+| 8 | 0,57 / 1,15 | 0,27 / 0,56 | 0,96 | 0,16 | 1,53 | 0,44 / 1,30 |
+| 9 | 0,69 / 1,90 | 0,21 / 1,30 | – | – | 1,33 | 0,45 / 1,17 |
+| 10 | 0,60 / 1,20 | 0,19 / 0,69 | – | – | 2,37 | 0,47 / 2,40 |
+| 11 | 0,50 / 1,24 | 0,19 / 0,65 | – | – | 12,12 | 2,06 / 15,58 |
+| 12 | 0,55 / 1,20 | 0,18 / 0,49 | – | – | 10,67 | 2,61 / 17,72 |
+| 13 | 0,41 / 1,12 | 0,20 / 0,46 | – | – | 21,53 | 5,61 / 29,23 |
+| 14 | 0,53 / 1,12 | 0,29 / 0,66 | – | – | 24,69 | 10,46 / 37,44 |
+| 15 | 0,57 / 1,43 | 0,19 / 0,47 | – | – | 25,24 | 9,14 / 45,28 |
+| 16 | 0,66 / 1,40 | 0,22 / 0,81 | – | – | 18,47 | 9,18 / 37,22 |
+| 17 | 0,38 / 1,25 | 0,22 / 0,55 | – | – | 19,21 | 7,58 / 32,39 |
+
+### Cones derrubados por volta (referee)
+| Volta | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | Total |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261207_224554 | 1 | 2 | 2 | 1 | 0 | 0 | 0 | 0 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 3 | 1 | 18 |
+| 20261207_222014 | 7 | 1 | 3 | 0 | 0 | 5 | 0 | 0 | – | – | – | – | – | – | – | – | – | 16 (8 voltas) |
+| 20261107_145701 | 3 | 13 | 0 | 1 | 3 | 4 | 6 | 4 | 2 | 4 | 9 | 1 | 10 | 6 | 7 | 17 | 20 | 110 (+5 na 18) |
+
+A contagem por volta do `analyze_runs` dá 0, porque não usa o referee. Só o total dele está certo.
+
+### Troca
+| | 20261207_222014 | 20261207_224554 |
+|---|---|---|
+| finish → porta aberta | 0,162 s | 0,161 s |
+| pm parado (CarNode, 20 Hz) | +0,06 a +0,11 s | +0,06 a +0,11 s |
+| Salto (nó L da traj. 0 → pose inicial da traj. 1, contra o GT nos carimbos) | +0,04 m long., −0,02 m lat., −0,07° | +0,09 m long., −0,03 m lat., +0,01° |
+| Controle −2…+3 s contra o mesmo trecho nas voltas 5 e 6 | sem degrau: \|Δdireção\| máx. 0,063 (0,063–0,091), \|xtrack\| máx. 0,67 (0,60–0,64) | sem degrau: \|Δdireção\| máx. 0,054 (0,052–0,068), \|xtrack\| máx. 0,68 (0,61–0,63) |
+| Rota local / fallback | 0 / 0 | 0 / 0 |
+
+O freio logo depois da troca é excesso de velocidade: o `v_tgt` sobe com a trajetória reconstruída na volta 3. O mesmo freio aparece no mesmo ponto das voltas 5 e 6.
+
+### Mapa de cones congelado (volta 3)
+A métrica é a do `analyze_runs`: só cones confirmados, raio de 1,0 m, alinhamento por ICP nos cones.
+
+| Run | Erro do mapa | Cones reais duplicados | Nascidos depois da volta 1 | Giro (ICP) |
+|---|---|---|---|---|
+| 20261207_224554 | 0,36 m | 10 | 9 | +1,30° |
+| 20261207_222014 | 0,32 m | 23 | 27 | +1,85° |
+| 20261107_145701 | 0,11 m | 0 | 2 | +0,96° |
+
+O mapa da volta 1 é bom nos três runs (0,21 / 0,40 / 0,47 m). Ele piora na volta 2, quando detecções a 0,6–1,6 m dos cones da volta 1 passam o `ASSOC_DIST` de 1,2 m e viram cones novos. No run 222014, isso fez a reconstrução da trajetória falhar na volta 2 (`folga_baixa`).
+
+**A causa não está identificada.** O lua com janela de 2,5 m, a porta e o acaso ainda não foram separados.
+
+Giro do mapa em 5 runs ao vivo (voltas 2–3):
+
+| Run | Giro | Com `--localizacao`? |
+|---|---|---|
+| 20261023_115613 | +1,56° | não |
+| 20261107_145701 | +0,58° | não |
+| 20261122_100543 | −0,36° | não |
+| 20261207_222014 | +1,64° | sim |
+| 20261207_224554 | +1,18° | sim |
+
+O giro não tem relação com o tempo entre o 1º submapa e o carro começar a andar (0,19 a 2,47 s; r = −0,07).
+
+### Pendências
+- **O Ctrl+C perde a consulta final da trajetória 0.**
+  - rclpy e rclcpp instalam o próprio tratador de SIGINT. Assim, o Ctrl+C chega direto ao Cartographer e à troca, mesmo os dois rodando em segundo plano no `run.sh`.
+  - Nos dois runs, a troca já tinha saído quando o `cleanup` rodou, e não há `deslocamento_traj0_final`.
+  - Por enquanto, encerre fechando a janela do map_viewer.
+  - Correção a estudar: grupo de processos próprio (`set -m`) para a troca e o Cartographer, como já é feito com o bag.
+- **Um aborto deixa ~2,6 s sem pose nova.** Esse é o tempo medido com o mock: orçamento de 1 s, mais a consulta, mais o reenvio em ordem do que ficou retido, a ~5 ms por mensagem. Durante esse tempo o CarNode segue com a última pose `map`.
+- **Watchdog de idade da TF `map` no próprio CarNode antes do carro real.** Hoje a parada segura depende do vigia do `run.sh` (SIGINT no CarNode, que aplica brake=1.0). Sem a porta, a pose `map` fica parada por até 30 s, o tempo de cache da TF.
+- **Duplicatas no mapa congelado e giro maior (1,2–1,6° contra −0,4–1,6° sem a flag).** Rodar alguns runs curtos com e sem `--localizacao`, e o replay offline com os dois lua, para separar a janela de 2,5 m, a porta e o acaso.
+- Ao fim do run 222014, o FSDS travou (345,15). Os `map_odom_jump` > 2 m a partir de 345,6 são artefato: a odometria da INS simulada continuou mudando com o pm parado.
