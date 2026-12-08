@@ -1,7 +1,8 @@
 # Interface Percepção → Mapeamento: cones
 
-Contrato decidido na ata de 12/11. Implementado no CarNode pela Etapa 5
-(`contrato_cones.patch`, ainda não aplicado no Pipeline).
+Contrato decidido na ata de 12/11. O `frame_id` e a tabela de cores foram fechados em
+08/12. Implementado no CarNode pela Etapa 5 (`contrato_cones.patch`, ainda não aplicado
+no Pipeline).
 
 ## Contrato
 
@@ -9,18 +10,35 @@ Contrato decidido na ata de 12/11. Implementado no CarNode pela Etapa 5
 |---|---|
 | tipo | `geometry_msgs/PoseArray` |
 | tópico | `/lidar_node/final_array` (no CarNode: `cones_topic:=/lidar_node/final_array`; o padrão `/lidar_node/cones` é o do FSDS) |
-| `header.frame_id` | `base_link` |
+| `header.frame_id` | carro: `zed_link`; FSDS: `base_link` (ver "Frame dos cones") |
 | `header.stamp` | instante da **captura** do sensor, não o do envio |
 | `poses[i].position.x` | frente (m) |
 | `poses[i].position.y` | **esquerda** (m), REP-103 |
-| `poses[i].position.z` | cor: `0` azul, `1` amarelo, `2` laranja grande |
+| `poses[i].position.z` | cor: `0` azul, `1` amarelo, `2` laranja grande, `3` laranja pequeno |
 | `poses[i].orientation` | ignorada |
 | sem cones | publica a mensagem com `poses` **vazio** (não deixa de publicar) |
 | QoS | `qos_profile_sensor_data`: BEST_EFFORT, VOLATILE, KEEP_LAST |
 | frequência | 10 Hz |
 
-O código `3` (laranja pequeno) é aceito só porque o FSDS o usa; a Percepção não precisa
-publicá-lo.
+A tabela de cores é a do modelo da Percepção: azul = `0` (confirmado pelo Kobata em
+08/12), `1` amarelo, `2` laranja grande, `3` laranja pequeno. O FSDS usa a mesma tabela.
+
+## Frame dos cones (decidido em 08/12)
+
+- **Carro:** `frame_id = zed_link`, com origem na lente esquerda da ZED, **x frente,
+  y esquerda** (não o eixo óptico da câmera) e z = cor.
+- **FSDS:** continua `base_link`.
+- **Quem converte é o Mapeamento:** o CarNode leva os cones para o `base_link` pela TF
+  estática `base_link → zed_link`, consultada no horário do carimbo. Isso já existe no
+  `_cb_cones_pa` e o patch não mexe aí. Exemplo testado: com a TF de 1,0 m à frente e
+  0,1 m à esquerda, o cone (5, 0) no `zed_link` sai em (6, 0,1) no `base_link`.
+- **A TF entra no launch do carro.** A medida da posição da ZED fica pendente para 2027.
+- **Sem a TF, os cones são ignorados** e sai o evento `cones_tf_fail` (no máximo 1 a cada
+  2 s). Como o `process()` não é chamado, o watchdog para de receber os cones e **o carro
+  freia** depois de `cones_timeout_s` (0,5 s; 2 s no TRACK).
+- A conversão usa só o yaw e a translação x/y da TF: pitch e roll são ignorados. Se a ZED
+  for montada inclinada, a Percepção tem que entregar x, y já no plano horizontal do
+  `zed_link`.
 
 ## Como o CarNode trata a entrada
 
@@ -28,16 +46,17 @@ publicá-lo.
   best_effort da Percepção quanto o reliable do bridge do FSDS.
 - Cone com NaN ou ±inf em x, y ou z: **descartado** antes de qualquer arredondamento.
 - Cor = `z` arredondado ao inteiro mais próximo. O cone é **descartado** se a cor sair de
-  {0, 1, 2, 3} ou se `z` estiver a mais de 0,1 de um inteiro (|z − rint(z)| > 0,1). Assim,
-  z = 0,98 vira amarelo, mas 0,49 e 2,9 são descartados. Motivo: se a Percepção publicar no
-  eixo óptico, z é uma distância, e 2,9 m viraria laranja. A regra só pega parte desses
-  casos: uma distância como 2,05 m ainda passaria como laranja. A proteção de verdade é o
-  contrato. Os descartes (não finito e cor) são contados na telemetria.
+  {0, 1, 2, 3} ou se `z` estiver a mais de 0,05 de um inteiro (|z − rint(z)| > 0,05,
+  `CONES_CLASS_TOL`). Assim, z = 0,98 vira amarelo, mas 0,9, 0,49 e 2,9 são descartados.
+  A tolerância de 0,05 deixa folga para o erro de ponto flutuante: com 0,1, o 0,9 ficava e o
+  1,1 saía. Motivo da regra: se a Percepção publicar no eixo óptico por engano, z é uma
+  distância, e 2,9 m viraria laranja. A regra só pega parte desses casos: uma distância
+  como 2,03 m ainda passaria como laranja. A proteção de verdade é o contrato. Os descartes (não finito e cor) são contados na telemetria.
 - Mensagem vazia (ou com todos os cones descartados) conta como "não há cones" e mantém o
   watchdog vivo (o carro não freia por falta de percepção).
 - `stamp` = 0: usa a hora de chegada e registra `cones_no_stamp` (modo degradado).
-- `frame_id` diferente de `base_link`: converte pela TF no horário do carimbo, aplicando só
-  yaw e translação em x/y.
+- `frame_id` diferente de `base_link` (no carro, `zed_link`): converte pela TF no horário do
+  carimbo (ver "Frame dos cones").
 
 ### Telemetria (`carNode.jsonl`, evento `cones_contrato`, a cada 5 s e no fim do run com `final: true`)
 
@@ -68,13 +87,13 @@ Continua aceito até lá, sem mudança (inclusive a assinatura reliable). Hoje o
 `/lidar_node/final_array` da Jetson ainda publica nesse formato: a troca de tipo no mesmo
 nome de tópico tem que ser feita junto com a Percepção.
 
-## A confirmar com a Percepção (perguntado em 08/12)
+## Pendente
 
-1. **Origem das posições**: os x, y saem medidos a partir do `base_link` ou a partir do
-   sensor (LiDAR/ZED)? Se for do sensor, o `frame_id` tem que ser o do sensor (e a TF
-   `base_link → sensor` tem que existir), ou a Percepção soma o offset antes de publicar.
-2. **`blue_class_id`**: qual código o detector da Percepção usa para azul. O contrato exige
-   `0` azul e `1` amarelo; se o modelo usar outra ordem, o mapeamento é feito na Percepção.
+- **Medida da TF estática `base_link → zed_link`** no carro (posição da lente esquerda da
+  ZED) e sua inclusão no launch do carro: 2027.
+
+Resolvido em 08/12: origem das posições (`zed_link`, convertido pelo Mapeamento) e
+`blue_class_id` = 0 (Kobata).
 
 ## Validação (FSDS, depois de aplicar o patch)
 

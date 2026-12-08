@@ -76,16 +76,57 @@ def cor_desconhecida(mod):
 
 @case
 def cor_fracionaria(mod):
-    """z longe de um inteiro (> 0,1) e descartado e contado: z = 2,9 (distancia no eixo
-    optico viraria laranja) e 0,49 saem; 1,0 e 0,98 ficam (como amarelo)."""
+    """z a mais de 0,05 de um inteiro e descartado e contado: 0,9, 2,9 (distancia viraria
+    laranja) e 0,49 saem; 1,0 e 0,98 ficam (como amarelo)."""
     s = H.fake_self(mod, 10 * S)
     cb = mod.CarNode._cb_cones_pa
-    cb(s, H.pose_array([(5, 1, 2.9), (6, 1, 0.49), (7, -1, 1.0), (8, -1, 0.98)], 10 * S))
+    cb(s, H.pose_array([(4, 1, 0.9), (5, 1, 2.9), (6, 1, 0.49), (7, -1, 1.0), (8, -1, 0.98)],
+                       10 * S))
     cones = s.calls[0][0]
     assert cones[:, 1].tolist() == [7, 8], f"frente {cones[:, 1].tolist()} (esperado [7, 8])"
     assert cones[:, 2].tolist() == [1, 1], f"classes {cones[:, 2].tolist()}"
     ev = flush(s, cb, 10 * S)
-    assert ev.get('n_cor_invalida') == 2, f"n_cor_invalida={ev.get('n_cor_invalida')}"
+    assert ev.get('n_cor_invalida') == 3, f"n_cor_invalida={ev.get('n_cor_invalida')}"
+
+
+class _TfStub:
+    """tf_buffer falso: base_link -> zed_link com translacao (tx, ty), sem rotacao."""
+    def __init__(self, tx=None, ty=None):
+        self.t, self.calls = (tx, ty), []
+
+    def lookup_transform(self, target, source, stamp):
+        from geometry_msgs.msg import TransformStamped
+        from tf2_ros import TransformException
+        self.calls.append((target, source, stamp.nanoseconds))
+        if self.t[0] is None:
+            raise TransformException("sem TF base_link -> zed_link")
+        tf = TransformStamped()
+        tf.header.frame_id, tf.child_frame_id = target, source
+        tf.transform.translation.x, tf.transform.translation.y = self.t
+        tf.transform.rotation.w = 1.0
+        return tf
+
+
+@case
+def zed_link_para_base_link(mod):
+    """Carro: cone em (5, 0) no zed_link, TF de 1,0 m a frente e 0,1 m a esquerda ->
+    (6, 0,1) no base_link, com a TF consultada no carimbo. Sem a TF: cones ignorados +
+    cones_tf_fail."""
+    s = H.fake_self(mod, 10 * S)
+    s.tf_buffer = _TfStub(1.0, 0.1)
+    mod.CarNode._cb_cones_pa(s, H.pose_array([(5, 0, 1)], 9_900_000_000, frame='zed_link'))
+    assert s.tf_buffer.calls == [('base_link', 'zed_link', 9_900_000_000)], \
+        f"lookup {s.tf_buffer.calls}"
+    cones = s.calls[0][0]           # interno: [lateral (+direita), frente, classe]
+    x_base, y_base = cones[0, 1], -cones[0, 0]
+    assert abs(x_base - 6.0) < 1e-9 and abs(y_base - 0.1) < 1e-9, \
+        f"base_link ({x_base}, {y_base}) != (6, 0.1)"
+    assert cones[0, 2] == 1
+    s2 = H.fake_self(mod, 10 * S)
+    s2.tf_buffer = _TfStub()
+    mod.CarNode._cb_cones_pa(s2, H.pose_array([(5, 0, 1)], 10 * S, frame='zed_link'))
+    assert s2.calls == [] and s2.detections == [], "sem TF os cones nao foram ignorados"
+    assert s2.tele.of('cones_tf_fail'), "sem evento cones_tf_fail"
 
 
 @case
