@@ -187,8 +187,16 @@ class ProgressCounter:
 
 
 class Mission:
-    def __init__(self, tele, lap_kwargs=None, freeze_map_in_track=False, freeze_after_laps=0):
+    def __init__(self, tele, lap_kwargs=None, freeze_map_in_track=False, freeze_after_laps=0,
+                 defer_track_builds=False):
         self.tele = tele
+        # True (CarNode): no TRACK, o fechamento de volta so registra o pedido
+        # (build_pending) e quem chama monta a trajetoria fora do lock e da
+        # thread do controle (prepare_build/compute_build/apply_build).
+        # False (padrao, simulador 2D): _try_build sincrono, como sempre.
+        self.defer_track_builds = defer_track_builds
+        self.build_pending = None            # motivo do build adiado ("lapN"/"loop_closure")
+        self.build_pending_t = None          # t (relogio do Mission) do pedido
         self.local_planner = pathPlanning.PathPlanner()
         self.global_planner = globalPlanning.GlobalPlanner()
         self.controller = control.VehicleController()
@@ -375,11 +383,25 @@ class Mission:
         self.tele.event("map_snapshot", lap=ev["lap"], cones=self.mapper.snapshot())
         if self.freeze_after_laps and self.lap_count >= self.freeze_after_laps and not self.mapper.frozen:
             self._freeze_map(t, reason=f"lap{self.lap_count}")
+        deferred = self.defer_track_builds and self.mode == TRACK
         if ev["lap"] == 1:
             self.lap1_closed = True
-            self._try_build(t, reason="lap1")
+            if deferred:
+                self.request_build(t, "lap1")
+            else:
+                self._try_build(t, reason="lap1")
         elif self.mode == TRACK:
-            self._try_build(t, reason=f"lap{ev['lap']}")
+            if deferred:
+                self.request_build(t, f"lap{ev['lap']}")
+            else:
+                self._try_build(t, reason=f"lap{ev['lap']}")
+
+    def request_build(self, t, reason):
+        """Registra um build adiado (so com defer_track_builds). Uma volta
+        substitui um "loop_closure" pendente (o motivo da volta define a
+        agressividade nos eventos); um "loop_closure" nao apaga uma volta."""
+        if (self.build_pending is None or reason.startswith("lap")):
+            self.build_pending, self.build_pending_t = reason, t
 
     def _freeze_map(self, t, reason):
         self.mapper.frozen = True
@@ -387,8 +409,14 @@ class Mission:
         self.tele.event("map_frozen", reason=reason, lap=self.lap_count, **self.mapper.counts())
 
     def _try_build(self, t, reason):
-        self.last_build_try = t
-        self.build_attempts += 1
+        """Build sincrono (EXPLORE, simulador 2D): prepare -> compute -> apply
+        em sequencia, com os mesmos efeitos e eventos de antes da divisao."""
+        inp = self.prepare_build(t, reason)
+        traj, debug, build_ms = self.compute_build(self.global_planner, inp)
+        return self.apply_build(inp, traj, debug, build_ms)
+
+    def prepare_build(self, t, reason):
+        """Parte barata, com o estado do Mission (quem chama segura o lock)."""
         laps_done = self.lap_count
         # 1a trajetoria com agressividade 0 (linha central, v minima); sobe
         # AGGRESSIVENESS_PER_LAP a cada volta completada no TRACK
@@ -398,11 +426,25 @@ class Mission:
         # sao as mesmas com que este mapa foi montado)
         if not getattr(self.mapper, "side_from_slam", False):
             self.mapper.apply_side(self.pose_hist)
-        cones = self.mapper.confirmed()
+        return {"t": t, "reason": reason, "laps_done": laps_done, "aggr": aggr,
+                "cones": self.mapper.confirmed(),          # copia nova
+                "mapper_ref": self.mapper, "lap_ref": self.lap_count,
+                "pending_t": self.build_pending_t}
+
+    @staticmethod
+    def compute_build(planner, inp):
+        """Parte pesada e pura: nao le nem muda o Mission (roda sem lock)."""
         debug = {}
         tb = time.perf_counter()
-        traj = self.global_planner.buildTrajectory(cones, aggr, debug)
+        traj = planner.buildTrajectory(inp["cones"], inp["aggr"], debug)
         build_ms = (time.perf_counter() - tb) * 1e3
+        return traj, debug, build_ms
+
+    def apply_build(self, inp, traj, debug, build_ms):
+        """Troca a trajetoria e grava os eventos (quem chama segura o lock)."""
+        t, reason, laps_done, aggr = inp["t"], inp["reason"], inp["laps_done"], inp["aggr"]
+        self.last_build_try = t
+        self.build_attempts += 1
         if traj is None:
             self.tele.event("traj_build_fail", reason=reason, attempt=self.build_attempts,
                             aggr=aggr, build_ms=build_ms, **debug)
