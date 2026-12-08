@@ -19,7 +19,7 @@ Contrato decidido na ata de 12/11. O `frame_id` e a tabela de cores foram fechad
 | QoS | `qos_profile_sensor_data`: BEST_EFFORT, VOLATILE, KEEP_LAST |
 | frequência | 10 Hz |
 
-A tabela de cores é a do modelo da Percepção: azul = `0` (confirmado pelo Kobata em
+A tabela de cores é a do modelo da Percepção: azul = `0` (confirmado pela Percepção em
 08/12), `1` amarelo, `2` laranja grande, `3` laranja pequeno. O FSDS usa a mesma tabela.
 
 ## Frame dos cones (decidido em 08/12)
@@ -92,7 +92,7 @@ nome de tópico tem que ser feita junto com a Percepção.
   ZED) e sua inclusão no launch do carro: 2027.
 
 Resolvido em 08/12: origem das posições (`zed_link`, convertido pelo Mapeamento) e
-`blue_class_id` = 0 (Kobata).
+`blue_class_id` = 0 (Percepção).
 
 ## Validação (FSDS)
 

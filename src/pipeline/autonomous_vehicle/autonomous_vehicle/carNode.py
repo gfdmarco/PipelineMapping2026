@@ -489,7 +489,7 @@ class CarNode(Node):
                 yaw_from_quat(q.x, q.y, q.z, q.w))
 
     def _debug_map(self, tag):
-        """DEBUG reproject (pedido do Arthur): de que volta vem cada cone CONFIRMADO.
+        """DEBUG reproject: de que volta vem cada cone CONFIRMADO.
 
         lap_count comeca em 0 -> first_lap 0 = nasceu na volta 1 (exploratoria);
         first_lap >= 1 = nasceu DEPOIS da 1a volta. Com o mapa congelado/correto
