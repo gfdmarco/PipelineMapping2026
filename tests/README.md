@@ -47,6 +47,16 @@ python3 monitores/diag_check.py        # terminal 2
 
 Todos os itens precisam dar PASS. A tabela do que fazer em cada FAIL está no [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
 
+## Runs para debug
+
+Os runs ficam nas Releases do GitHub, nas tags `runs-referencia` e `runs-recentes`: https://github.com/gfdmarco/mapping_cartographer/releases. Baixe o `.tar.gz` e extraia, a partir da raiz do repositório, com:
+
+```bash
+tar xzf ~/Downloads/<arquivo>.tar.gz -C runs/
+```
+
+O replay padrão precisa do `20261107_145701`. O `compare_v2.py` precisa também do `fase_b_20261107_145701_20261122_014626`.
+
 ## Replay: reproduzir um run sem o FSDS
 
 O bag de um run é tocado de novo pelo mesmo Cartographer. Os bags de referência precisam estar em `../runs/` (o padrão é `../runs/20261107_145701/bag`).
