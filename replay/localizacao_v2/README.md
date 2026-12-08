@@ -12,6 +12,7 @@ Nada fora desta pasta é alterado. Da v1 são reaproveitados, sem edição: `fsd
 | `compare_v2.py` | Voltas 4–17 contra a v1; métricas da troca |
 | `vinculos_v2.py` | Vínculos aceitos pelo Cartographer (log): os que discordam da pose, por volta, e quais viraram salto |
 | `fsds_cartographer_janela25.lua` | Cópia do lua de mapeamento com `linear_search_window` = 2,5 m (teste no modo b) |
+| `run_sh.patch` | Liga a v2 no `run.sh` com `--localizacao` (aplicar com `git apply`; ver "Ao vivo") |
 
 ## Os dois desenhos (`--modo a|b`)
 
@@ -107,6 +108,43 @@ O run sai em `runs/v2_b_<run_id>_<ts>_fsds_cartographer_janela25/`. Para aceitar
 
 **Pendência antes do carro real:** medir a recuperação de uma pose inicial errada em mais de 2,5 m. No modo a, bag 1, a pose inicial ficou ~3,5 m errada e foi corrigida por vínculos corretos de 3,5 a 3,9 m, que a janela de 2,5 m não acharia mais. A correção ficaria para a busca global, que só entra depois de 10 s sem vínculo entre as trajetórias e com `global_sampling_ratio` de 0,003. O teste é um run com a pose inicial deslocada de propósito em ~3 m, o que exige um parâmetro de teste no `troca_v2.py`.
 
+## Ao vivo (`run.sh --localizacao`, modo b, janela de 2,5 m), 07/12
+O `run.sh` com `--localizacao` (depois de `git apply replay/localizacao_v2/run_sh.patch` em `Tests/Tests`):
+- sobe o Cartographer com `fsds_cartographer_janela25.lua`, lendo `/v2/*`;
+- sobe o `troca_v2.py` com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`);
+- sobe um vigia.
+
+Sem a flag, o script faz o mesmo que antes. A única linha comum é o `troca_v2.py` em `PATTERNS`, que só mata sobras de runs anteriores. CarNode, core.py, loop_monitor e os lua não mudam. O bag grava os mesmos tópicos (`/mapping/*`), então o run pode ser repetido com o `replay_v2.sh`.
+
+Os parâmetros novos têm padrão desligado, então o replay se comporta como antes:
+- `ao_vivo` (False). Só no modo b.
+  - Antes de fechar a porta, confere se os serviços estão prontos.
+  - Falha **antes** de o finish ser aceito, incluindo estouro do orçamento:
+    - se a trajetória 0 continua ACTIVE, reabre a porta com o que ficou retido, em ordem e no ritmo de `PACE_S`. O evento é `troca_abortada_segue_mapeando`, a sentinela é `V2_ABORTADA`, e o run segue mapeando como sem a flag, sem nova tentativa;
+    - depois disso, consulta `/get_trajectory_states` por mais `ABORT_CONFIRM_S` = 3 s. Se a 0 deixar de ser ACTIVE (um finish atrasado foi processado) ou se o Cartographer não responder, chama `fail()`.
+  - Falha **depois** do finish: `fail()` grava `V2_ERROR` e o nó sai.
+  - Erros do `run_ready` e do acompanhamento viram `aviso` (`V2_AVISO`), sem derrubar a porta.
+  - Se o executor parar por exceção, vira `V2_ERROR`.
+- `esperar_voltas_carnode` (0): a busca pela reta só começa depois de N mensagens em `/mapping/lap_closed`. O CarNode publica uma por volta, inclusive a 1, e congela o mapa ao fechar a 3ª. Nos runs ao vivo de 07/11 e 22/11, o congelamento caiu 0,5 s antes e 0,1 s **depois** da troca do replay. Uma troca antes do congelamento deixaria detecções das voltas 1–3 além do último nó da trajetória 0, e o `pose_at` do reproject as fixaria nesse nó.
+- `troca_max_s` (0 = desligado): orçamento contado do fechamento da porta. Cada passo usa esse valor como prazo no lugar de 20 s. No replay a troca levou 0,10–0,16 s. No aborto, a drenagem do que ficou retido soma ~5 ms por mensagem.
+
+**Vigia (`run.sh`):** a cada 0,2 s olha se existe `V2_ERROR` ou se o `troca_v2.py` morreu (sem a porta, o Cartographer fica sem dados). Nesses casos:
+- imprime `ERRO A10:` com a mensagem;
+- manda SIGINT ao CarNode, cujo `finally` aplica `brake=1.0`;
+- o resto do pipeline e o bag continuam.
+
+`V2_ABORTADA` só gera um aviso. No encerramento, o `cleanup` cria `BAG_ENDED` e espera até 5 s pelo `FINAL_DONE`, a consulta final do deslocamento da trajetória 0.
+
+**Relógio:** ao vivo, ninguém usa `use_sim_time`. Os carimbos são de parede (bridge e sbg_mock), e a troca decide só por carimbos. O campo `t_sim` dos eventos guarda a hora de parede, comparável ao `t` do `carNode.jsonl`.
+
+Teste com mock (sem FSDS, `ROS_DOMAIN_ID` isolado, 07/12), passou nos 4 cenários:
+- troca normal em 0,07–0,11 s;
+- finish recusado: `V2_ABORTADA`, e a porta segue repassando;
+- finish lento (1,5 s): aborto, e o finish atrasado vira `V2_ERROR`;
+- start recusado: `V2_ERROR`.
+
+O caminho do replay (parâmetros padrão) também foi conferido.
+
 ## Fora do escopo
 - Segurar o último `map->odom` durante o buraco do modo (a) ao vivo.
-- Portar para o pipeline: só depois de passar nos 2 bags.
+- Watchdog da idade da TF `map` no próprio CarNode: no carro real, ele substitui o vigia do `run.sh`.

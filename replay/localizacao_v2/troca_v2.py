@@ -43,6 +43,28 @@ Papeis:
 Sentinelas em out_dir: V2_READY, RESTART_REQUEST/RESTARTED (modo a),
 V2_SWITCH_DONE, V2_ERROR (com a mensagem), BAG_ENDED/FINAL_DONE.
 Eventos em out_dir/eventos_v2.jsonl (t_sim e t_wall em cada linha).
+
+AO VIVO (run.sh --localizacao; so modo b). Os padroes dos parametros abaixo
+reproduzem o comportamento do replay, que nao muda:
+  * ao_vivo:=true  -- a porta nunca morre por um erro ANTES do finish:
+      - falha do run_ready ou do acompanhamento vira 'aviso' (V2_AVISO);
+      - so dispara a troca com /finish_trajectory, /trajectory_query e
+        /start_trajectory prontos;
+      - falha ate o finish ser aceito: consulta /get_trajectory_states; se a
+        trajetoria 0 continua ACTIVE, reabre a porta (segue mapeando, sem nova
+        tentativa, sentinela V2_ABORTADA) e confere por ABORT_CONFIRM_S mais;
+        se a 0 deixar de ser ACTIVE nesse tempo (o finish atrasado foi
+        processado), ou se o Cartographer nao responder, fail() -> V2_ERROR;
+      - falha depois do finish: fail() -> V2_ERROR e o no sai (o run.sh freia
+        o carro).
+    Sem use_sim_time: os carimbos sao de parede e o campo t_sim dos eventos
+    guarda a hora de parede.
+  * esperar_voltas_carnode:=N (>0) -- a busca pela reta so comeca depois de N
+    mensagens em /mapping/lap_closed (o CarNode congela o mapa ao fechar a
+    volta N; a troca antes disso deixaria deteccoes das voltas 1..N alem do
+    ultimo no da trajetoria 0).
+  * troca_max_s:=S (>0) -- orcamento da troca, contado do fechamento da porta;
+    cada passo da troca usa S como prazo no lugar de STEP_TIMEOUT_S.
 """
 import bisect
 import collections
@@ -64,6 +86,7 @@ from rclpy.time import Time as RclpyTime
 from geometry_msgs.msg import Pose
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2
+from std_msgs.msg import Bool
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from cartographer_ros_msgs.msg import StatusCode, TrajectoryStates
@@ -89,6 +112,8 @@ ODOM_PRE_S = 0.2                # odometria publicada antes de t_C ao reabrir
 PACE_S = 0.005
 MONITOR_PERIOD_S = 30.0
 MONITOR_FIRST_S = 1.0
+ABORT_CONFIRM_S = 3.0           # ao vivo: consultas da trajetoria 0 depois de abortar
+ABORT_POLL_TIMEOUT_S = 0.5
 
 STATE_NAMES = {TrajectoryStates.ACTIVE: 'ACTIVE', TrajectoryStates.FINISHED: 'FINISHED',
                TrajectoryStates.FROZEN: 'FROZEN', TrajectoryStates.DELETED: 'DELETED'}
@@ -138,6 +163,9 @@ class Troca(Node):
         p('rate_window_s', 0.2)
         p('hold_s', 0.5)
         p('max_dist_m', 40.0)
+        p('ao_vivo', False)
+        p('esperar_voltas_carnode', 0)
+        p('troca_max_s', 0.0)
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.modo = g('modo')
         self.out_dir = g('out_dir')
@@ -149,8 +177,16 @@ class Troca(Node):
         self.rate_win_ns = int(float(g('rate_window_s')) * 1e9)
         self.hold_ns = int(float(g('hold_s')) * 1e9)
         self.max_dist = float(g('max_dist_m'))
+        self.ao_vivo = bool(g('ao_vivo'))
+        self.esperar_carnode = int(g('esperar_voltas_carnode'))
+        self.troca_max_s = float(g('troca_max_s'))
         if self.modo not in ('a', 'b') or not self.out_dir:
             raise RuntimeError("parametros obrigatorios: modo:=a|b e out_dir")
+        if self.ao_vivo and self.modo != 'b':
+            raise RuntimeError("ao_vivo:=true so existe no modo b")
+        # prazo de cada passo da troca (o replay segue com STEP_TIMEOUT_S)
+        self.step_s = (self.troca_max_s if self.ao_vivo and self.troca_max_s > 0
+                       else STEP_TIMEOUT_S)
 
         self.events_fh = open(os.path.join(self.out_dir, 'eventos_v2.jsonl'), 'a')
         self.events_lock = threading.Lock()
@@ -180,6 +216,16 @@ class Troca(Node):
         self.dist = 0.0
         self.prev_odom_xy = None
         self.straight_since = None
+        # ao vivo: voltas fechadas pelo CarNode e controle da troca
+        self.n_lap_carnode = 0
+        self.wait_carnode_logged = False
+        self.last_not_ready_wall = None
+        self.switch_lock = threading.Lock()
+        self.switch_t0 = None              # time.monotonic() do fechamento da porta
+        self.switch_step = None            # ultimo passo iniciado (para a mensagem de erro)
+        self.switch_handled = False        # uma falha ja foi tratada (aborto ou fail)
+        self.switch_completed = False      # troca chegou a reabrir a porta
+        self.finish_accepted = False       # /finish_trajectory respondeu OK
 
         self.tf_buffer = Buffer(cache_time=Duration(seconds=ODOM_HIST_S))
         self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=True)
@@ -200,6 +246,12 @@ class Troca(Node):
         self.create_subscription(PointCloud2, '/mapping/points_level', self.cb_pts, be(10),
                                  callback_group=gate_grp)
         self.create_timer(0.05, self.cb_detect, callback_group=det_grp)
+        if self.esperar_carnode > 0:
+            # CarNode: Bool(True) a cada volta fechada (reliable, depth 10)
+            self.create_subscription(Bool, '/mapping/lap_closed', self.cb_lap_carnode, 10,
+                                     callback_group=det_grp)
+        if self.ao_vivo and self.troca_max_s > 0:
+            self.create_timer(0.05, self.cb_budget, callback_group=det_grp)
 
         cl = lambda t, n: self.create_client(t, n, callback_group=cli_grp)  # noqa: E731
         self.finish_cli = cl(FinishTrajectory, '/finish_trajectory')
@@ -211,7 +263,9 @@ class Troca(Node):
         self.event('no_iniciado', modo=self.modo, far_m=self.far_m, near_m=self.near_m,
                    n_laps=self.n_laps, yaw_rate_max_deg_s=math.degrees(self.rate_max),
                    rate_window_s=self.rate_win_ns / 1e9, hold_s=self.hold_ns / 1e9,
-                   max_dist_m=self.max_dist, loc_config=os.path.join(self.loc_dir, self.loc_base))
+                   max_dist_m=self.max_dist, loc_config=os.path.join(self.loc_dir, self.loc_base),
+                   ao_vivo=self.ao_vivo, esperar_voltas_carnode=self.esperar_carnode,
+                   troca_max_s=self.troca_max_s, prazo_passo_s=self.step_s)
         threading.Thread(target=self._guarded, args=(self.run_ready,), daemon=True).start()
 
     # ------------------------------------------------------------ util
@@ -254,11 +308,24 @@ class Troca(Node):
     def subs(self, topic):
         return self.count_subscribers(topic)
 
+    def warn(self, message):
+        """Ao vivo: erro que NAO derruba a porta."""
+        self.get_logger().warn(f"[troca_v2] AVISO: {message}")
+        self.event('aviso', mensagem=message)
+        with open(os.path.join(self.out_dir, 'V2_AVISO'), 'a') as fh:
+            fh.write(message + '\n')
+
     # ------------------------------------------------------------ prontidao
     def run_ready(self):
-        wait_until(lambda: self.subs('/v2/points_level') >= 1 and self.subs('/v2/odom_2d') >= 1,
-                   "cartographer_node assinar /v2/points_level e /v2/odom_2d (no inicio)",
-                   STEP_TIMEOUT_S)
+        try:
+            wait_until(lambda: self.subs('/v2/points_level') >= 1 and self.subs('/v2/odom_2d') >= 1,
+                       "cartographer_node assinar /v2/points_level e /v2/odom_2d (no inicio)",
+                       STEP_TIMEOUT_S)
+        except StepError as e:
+            if not self.ao_vivo:
+                raise
+            self.warn(f"{e}; a porta segue repassando")
+            return
         self.event('pronto')
         self.sentinel('V2_READY')
 
@@ -296,6 +363,7 @@ class Troca(Node):
         p = msg.pose.pose
         x, y, yaw = p.position.x, p.position.y, yaw_of(p.orientation)
         trigger = None
+        not_ready = None
         with self.lock:
             if not self.odom_hist or st > self.odom_hist[-1][0]:
                 self.odom_hist.append((st, x, y, yaw))
@@ -303,7 +371,16 @@ class Troca(Node):
                     self.odom_hist.popleft()
             if self.phase == 'WAIT_STRAIGHT':
                 trigger = self._check_straight(st, x, y)
+                if trigger is not None and self.ao_vivo and not self._services_ready():
+                    # nao fecha a porta sem os servicos: segue mapeando e tenta
+                    # de novo na proxima odometria (aviso no maximo 1x/s)
+                    now_w = time.monotonic()
+                    if self.last_not_ready_wall is None or now_w - self.last_not_ready_wall > 1.0:
+                        self.last_not_ready_wall = now_w
+                        not_ready = trigger
+                    trigger = None
                 if trigger is not None:
+                    self.switch_t0 = time.monotonic()
                     self.phase = 'SWITCHING'
                     self.gate = 'HOLD'     # esta mensagem ja fica retida
                     self.held = []
@@ -313,9 +390,24 @@ class Troca(Node):
             now_pub = self._gate_in('odom', msg)
         if now_pub:
             self.pub['odom'].publish(msg)
+        if not_ready is not None:
+            self.event('troca_adiada_servicos', **not_ready)
         if trigger is not None:
             self.event('gatilho_troca', **trigger)
-            threading.Thread(target=self._guarded, args=(self.run_switch,), daemon=True).start()
+            if self.ao_vivo:
+                threading.Thread(target=self._switch_entry, daemon=True).start()
+            else:
+                threading.Thread(target=self._guarded, args=(self.run_switch,), daemon=True).start()
+
+    def _services_ready(self):
+        return (self.finish_cli.service_is_ready() and self.query_cli.service_is_ready()
+                and self.start_cli.service_is_ready())
+
+    def cb_lap_carnode(self, msg):
+        with self.lock:
+            self.n_lap_carnode += 1
+            n = self.n_lap_carnode
+        self.event('volta_carnode', n=n)
 
     def _rate_at(self, st):
         """|taxa de giro| (rad/s) de /mapping/odom_2d na janela que termina em st.
@@ -359,32 +451,46 @@ class Troca(Node):
     def cb_detect(self):
         if self.phase != 'LAPS':
             return
-        try:
-            tf = self.tf_buffer.lookup_transform('map', 'base_link', RclpyTime())
-        except TransformException:
-            return
-        x, y = tf.transform.translation.x, tf.transform.translation.y
-        if self.origin is None:
-            self.origin = (x, y)
-            self.event('origem', pm=[x, y])
-            return
-        d = math.hypot(x - self.origin[0], y - self.origin[1])
-        if not self.away and d > self.far_m:
-            self.away = True
-        elif self.away and d < self.near_m:
-            self.away = False
-            self.n_cross += 1
-            tf_stamp = stamp_ns(tf.header) / 1e9
-            self.event('cruzamento', n=self.n_cross, pm=[x, y, yaw_of(tf.transform.rotation)],
-                       tf_stamp=tf_stamp, d_origem_m=d)
-            if self.n_cross >= self.n_laps:
-                with self.lock:
-                    self.cross_stamp = self.odom_hist[-1][0] if self.odom_hist else self.sim_ns()
-                    self.dist = 0.0
-                    self.prev_odom_xy = None
-                    self.straight_since = None
-                    self.phase = 'WAIT_STRAIGHT'
-                self.event('esperando_reta')
+        if self.n_cross < self.n_laps:
+            try:
+                tf = self.tf_buffer.lookup_transform('map', 'base_link', RclpyTime())
+            except TransformException:
+                return
+            x, y = tf.transform.translation.x, tf.transform.translation.y
+            if self.origin is None:
+                self.origin = (x, y)
+                self.event('origem', pm=[x, y])
+                return
+            d = math.hypot(x - self.origin[0], y - self.origin[1])
+            if not self.away and d > self.far_m:
+                self.away = True
+            elif self.away and d < self.near_m:
+                self.away = False
+                self.n_cross += 1
+                tf_stamp = stamp_ns(tf.header) / 1e9
+                self.event('cruzamento', n=self.n_cross, pm=[x, y, yaw_of(tf.transform.rotation)],
+                           tf_stamp=tf_stamp, d_origem_m=d)
+            if self.n_cross < self.n_laps:
+                return
+        # ao vivo: o CarNode precisa ter fechado (e congelado) a volta N antes
+        if self.esperar_carnode > 0:
+            with self.lock:
+                n_car = self.n_lap_carnode
+            if n_car < self.esperar_carnode:
+                if not self.wait_carnode_logged:
+                    self.wait_carnode_logged = True
+                    self.event('esperando_volta_carnode', voltas_carnode=n_car,
+                               precisa=self.esperar_carnode)
+                return
+        with self.lock:
+            self.cross_stamp = self.odom_hist[-1][0] if self.odom_hist else self.sim_ns()
+            self.dist = 0.0
+            self.prev_odom_xy = None
+            self.straight_since = None
+            self.phase = 'WAIT_STRAIGHT'
+            n_car = self.n_lap_carnode
+        self.event('esperando_reta', **({'voltas_carnode': n_car}
+                                         if self.esperar_carnode > 0 else {}))
 
     # ------------------------------------------------------------ consultas
     def query_traj0(self, timeout_s=STEP_TIMEOUT_S):
@@ -456,24 +562,106 @@ class Troca(Node):
         return (t.translation.x, t.translation.y, yaw_of(t.rotation))
 
     # ------------------------------------------------------------ troca
+    def _step(self, name):
+        """Marca o passo atual; ao vivo, para a thread se a falha ja foi tratada."""
+        self.switch_step = name
+        if self.switch_handled:
+            raise StepError(f"troca ja tratada como falha (passo {name})")
+
+    def _switch_entry(self):
+        """Ao vivo: run_switch com tratamento de falha que separa antes/depois do finish."""
+        try:
+            self.run_switch()
+        except StepError as e:
+            self._switch_failed(str(e))
+        except Exception as e:  # noqa: BLE001
+            self._switch_failed(f"erro inesperado em run_switch: {type(e).__name__}: {e}")
+
+    def cb_budget(self):
+        t0 = self.switch_t0
+        if t0 is None or time.monotonic() - t0 <= self.troca_max_s:
+            return
+        with self.switch_lock:
+            if self.switch_handled or self.switch_completed:
+                return
+        msg = (f"troca passou do orcamento de {self.troca_max_s:.2f} s "
+               f"(passo em andamento: {self.switch_step})")
+        threading.Thread(target=self._switch_failed, args=(msg,), daemon=True).start()
+
+    def _switch_failed(self, message):
+        with self.switch_lock:
+            if self.switch_handled:
+                return
+            self.switch_handled = True
+            abort = self.ao_vivo and not self.finish_accepted and not self.switch_completed
+        if not abort:
+            self.fail(message)
+            return
+        try:
+            self._abort(message)
+        except Exception as e:  # noqa: BLE001
+            self.fail(f"{message}; e o aborto falhou: {type(e).__name__}: {e}")
+
+    def _abort(self, message):
+        """Falha ANTES de o finish ser aceito: se a trajetoria 0 continua
+        ACTIVE, reabre a porta e segue mapeando; confere por ABORT_CONFIRM_S
+        que um finish atrasado nao foi processado depois."""
+        resp = call_once(self.states_cli, GetTrajectoryStates.Request(), ABORT_POLL_TIMEOUT_S)
+        st = self.traj0_state(resp)
+        if st is not None and st != TrajectoryStates.ACTIVE:
+            self.fail(f"{message}; trajetoria 0 ficou {STATE_NAMES.get(st, st)} "
+                      "(o finish foi processado), sem como voltar a mapear")
+            return
+        lim = self.fwd_at_close_ns
+        n_pub = self.drain_gate(0 if lim is None else lim + 1)
+        with self.lock:
+            self.phase = 'ABORTADA'
+        self.event('troca_abortada_segue_mapeando', motivo=message,
+                   estado_traj0=STATE_NAMES.get(st, st), publicadas_em_ordem=n_pub)
+        self.sentinel('V2_ABORTADA', message + '\n')
+        deadline = time.monotonic() + ABORT_CONFIRM_S
+        n_ok = 0
+        while time.monotonic() < deadline:
+            resp = call_once(self.states_cli, GetTrajectoryStates.Request(), ABORT_POLL_TIMEOUT_S)
+            st = self.traj0_state(resp)
+            if st is not None and st != TrajectoryStates.ACTIVE:
+                self.fail(f"{message}; depois do aborto a trajetoria 0 ficou "
+                          f"{STATE_NAMES.get(st, st)} (finish atrasado processado)")
+                return
+            if st == TrajectoryStates.ACTIVE:
+                n_ok += 1
+            time.sleep(0.1)
+        if n_ok == 0:
+            self.fail(f"{message}; o Cartographer nao respondeu /get_trajectory_states "
+                      f"em {ABORT_CONFIRM_S:.0f} s depois do aborto")
+            return
+        self.event('aborto_confirmado', consultas_active=n_ok)
+
     def run_switch(self):
         t0 = time.monotonic()
         self.event('porta_fechada')
 
+        self._step('finish_trajectory')
         r = call(self.finish_cli, '/finish_trajectory', FinishTrajectory.Request(trajectory_id=0),
-                 STEP_TIMEOUT_S)
+                 self.step_s)
         if r.status.code != StatusCode.OK:
             raise StepError(f"/finish_trajectory 0 falhou: {r.status.message}")
+        with self.switch_lock:
+            if self.switch_handled:     # o orcamento estourou antes: o aborto decide
+                raise StepError("finish respondeu OK depois de a troca ser abortada")
+            self.finish_accepted = True
         self.event('finish_ok')
+        self._step('assinantes_zerados')
         wait_until(lambda: self.subs('/v2/points_level') == 0 and self.subs('/v2/odom_2d') == 0,
                    "assinantes de /v2/points_level e /v2/odom_2d cairem a 0 depois do finish",
-                   STEP_TIMEOUT_S)
+                   self.step_s)
         self.event('assinantes_zerados')
 
         if self.modo == 'a':
             self.switch_a_save_and_restart()
 
-        traj = self.query_traj0()
+        self._step('trajectory_query')
+        traj = self.query_traj0(self.step_s)
         A_pos, A_quat = pose_msg_to_arrays(traj[0].pose)
         L = traj[-1]
         t_L = stamp_ns(L.header)
@@ -487,10 +675,11 @@ class Troca(Node):
         # ao carimbo e a odometria ~5 ms, entao a 1a nuvem retida costuma ser
         # mais VELHA que a ultima odometria repassada -> CHECK_LE fatal no coletor).
         lim = self.fwd_at_close_ns
+        self._step('nuvem_C')
         wait_until(lambda: self.pick_c() is not None,
                    "chegar na porta uma nuvem mais nova que o ultimo carimbo repassado a "
                    f"/v2/* ({'nenhum' if lim is None else f'{lim / 1e9:.3f}'})",
-                   STEP_TIMEOUT_S)
+                   self.step_s)
         t_C = self.pick_c()
         with self.lock:
             n_old = sum(1 for h in self.held if h[1] == 'pts' and h[0] < t_C)
@@ -499,7 +688,7 @@ class Troca(Node):
                    t_C_menos_ultimo_repassado_ms=None if lim is None else (t_C - lim) / 1e6,
                    nuvens_anteriores_descartadas=n_old)
         wait_until(lambda: self.odom_hist and self.odom_hist[-1][0] > t_C,
-                   f"chegar odometria depois de t_C={t_C / 1e9:.3f}", STEP_TIMEOUT_S)
+                   f"chegar odometria depois de t_C={t_C / 1e9:.3f}", self.step_s)
 
         O_L, O_C = self.odom_at(t_L), self.odom_at(t_C)
         rel = comp2(inv2(O_L), O_C)
@@ -530,20 +719,26 @@ class Troca(Node):
         pose_msg.position.x, pose_msg.position.y, pose_msg.position.z = (float(v) for v in rel_pos)
         (pose_msg.orientation.x, pose_msg.orientation.y,
          pose_msg.orientation.z, pose_msg.orientation.w) = (float(v) for v in rel_quat)
+        self._step('start_trajectory')
         sr = call(self.start_cli, '/start_trajectory', StartTrajectory.Request(
             configuration_directory=self.loc_dir, configuration_basename=self.loc_base,
             use_initial_pose=True, initial_pose=pose_msg, relative_to_trajectory_id=0),
-            STEP_TIMEOUT_S)
+            self.step_s)
         if sr.status.code != StatusCode.OK:
             raise StepError(f"/start_trajectory falhou: {sr.status.message}")
         self.event('start_ok', trajectory_id=sr.trajectory_id,
                    relative_pose=[float(v) for v in rel_pos] + [float(v) for v in rel_quat])
+        self._step('assinantes_de_volta')
 
         wait_until(lambda: self.subs('/v2/points_level') >= 1 and self.subs('/v2/odom_2d') >= 1,
                    "cartographer_node voltar a assinar /v2/points_level e /v2/odom_2d "
-                   "depois do /start_trajectory", STEP_TIMEOUT_S)
+                   "depois do /start_trajectory", self.step_s)
         self.event('assinantes_de_volta')
 
+        with self.switch_lock:
+            if self.switch_handled:
+                raise StepError("troca ja tratada como falha antes de reabrir a porta")
+            self.switch_completed = True
         n_pub = self.drain_gate(t_C)
         self.event('porta_aberta', publicadas_em_ordem=n_pub,
                    troca_parede_s=time.monotonic() - t0,
@@ -647,6 +842,16 @@ class Troca(Node):
 
     # ------------------------------------------------------------ acompanhamento
     def run_monitor(self):
+        if not self.ao_vivo:
+            return self._run_monitor()
+        try:
+            self._run_monitor()
+        except Exception as e:  # noqa: BLE001 -- ao vivo o acompanhamento e so medida
+            self.warn(f"acompanhamento da trajetoria 0 parou: {type(e).__name__}: {e}")
+            if self.has_sentinel('BAG_ENDED'):
+                self.sentinel('FINAL_DONE')
+
+    def _run_monitor(self):
         next_q = time.monotonic() + MONITOR_FIRST_S
         while not self.stop_event.is_set():
             if self.has_sentinel('BAG_ENDED'):
@@ -679,7 +884,11 @@ def main():
     th.start()
     try:
         while rclpy.ok() and not node.stop_event.wait(0.2):
-            pass
+            # rclpy.ok() falso = encerramento normal (SIGINT), nao e erro
+            if node.ao_vivo and not th.is_alive() and rclpy.ok():
+                # um callback levantou excecao e o executor parou: a porta
+                # nao repassa mais nada -> erro claro (o run.sh freia o carro)
+                node.fail("o executor parou (excecao num callback; ver troca_v2.log)")
     except KeyboardInterrupt:
         pass
     finally:
