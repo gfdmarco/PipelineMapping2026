@@ -28,7 +28,17 @@ Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     poses[i].position.x  frente (m)
     poses[i].position.y  ESQUERDA (m)  (REP-103; = -lateral do contrato antigo)
     poses[i].position.z  classe: 0 azul, 1 amarelo, 2 laranja grande, 3 laranja
+                         (3 = laranja pequeno; fora de 0..3 ou a mais de CONES_CLASS_TOL
+                         de um inteiro -> cone descartado e contado)
     orientation          ignorada
+    poses vazio          "nao ha cones" (mantem o watchdog vivo)
+    QoS                  assinado com qos_profile_sensor_data (BEST_EFFORT): recebe
+                         a Percepcao (best_effort) e o bridge do FSDS (reliable)
+    No carro: cones_topic:=/lidar_node/final_array, SO depois que a Percepcao trocar
+    o tipo desse topico para PoseArray (hoje e Float32MultiArray: com o tipo errado
+    nada chega e o watchdog freia). Cone com NaN/inf e descartado.
+    Telemetria 'cones_contrato' a cada 5 s: idade (chegada - carimbo), descartes.
+    Ver Tests/Tests/replay/contrato_cones/INTERFACES.md.
     use_internal_perception  (False) True = YOLO proprio (modo antigo)
     min_distance_traveled_m / position_threshold_m / heading_threshold_deg /
     rearm_distance_m         detector de volta
@@ -48,6 +58,7 @@ from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.duration import Duration
+from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Bool, Float32MultiArray, MultiArrayDimension, String
 from nav_msgs.msg import Path, Odometry
 from geometry_msgs.msg import PoseStamped, PoseArray
@@ -77,6 +88,11 @@ BUILD_WAIT_REPROJECT_S = 5.0 # s: espera maxima por um reproject devido antes de
 BUILD_RETRY_S = 2.0          # s: espera depois de uma excecao no buildTrajectory
 TRACK_STALE_S = 2.0          # s sem cones no TRACK antes do watchdog frear
 DEBUG_MAP_PERIOD_S = 5.0     # DEBUG reproject: print periodico do mapa no terminal (0 = desliga)
+CONES_VALID_CLASSES = (0, 1, 2, 3)  # 0 azul, 1 amarelo, 2 laranja grande, 3 laranja pequeno
+CONES_STATS_PERIOD_S = 5.0   # s: janela da telemetria 'cones_contrato'
+CONES_AGE_MAX_S = 0.5        # s: idade (chegada - carimbo) acima disso -> aviso
+CONES_CLASS_TOL = 0.05       # |z - rint(z)| acima disso -> cor invalida (z nao e um codigo:
+                             # no eixo optico z seria distancia, e 2,9 m viraria laranja)
 
 
 class CarNode(Node):
@@ -157,7 +173,10 @@ class CarNode(Node):
             self.perception = perception.Perception(self.client)
             self.create_timer(1.0 / INTERNAL_PERCEPTION_HZ, self._internal_perception)
         elif g('cones_msg') == 'posearray':
-            self.create_subscription(PoseArray, g('cones_topic'), self._cb_cones_pa, 10)
+            # BEST_EFFORT casa com publicador best_effort (Percepcao) e reliable (FSDS)
+            self._contrato_init()
+            self.create_subscription(PoseArray, g('cones_topic'), self._cb_cones_pa,
+                                     qos_profile_sensor_data)
         else:
             self.create_subscription(Float32MultiArray, g('cones_topic'), self._cb_cones, 10)
 
@@ -252,14 +271,71 @@ class CarNode(Node):
         cones = cones[np.isfinite(cones).all(axis=1)]
         self.process(cones)
 
+    def _contrato_init(self):
+        """Estado da telemetria do contrato de cones (janela de CONES_STATS_PERIOD_S)."""
+        self.cs_t0 = None                 # ns da chegada que abriu a janela
+        self.cs_ages = []                 # idades (s) da janela
+        self.cs = dict(n_msgs=0, n_vazias=0, n_nao_finito=0, n_cor_invalida=0)
+        self.cs_total = dict(n_nao_finito=0, n_cor_invalida=0)
+
+    def _contrato_stats(self, arrival_ns):
+        """Fecha a janela se passou CONES_STATS_PERIOD_S."""
+        if self.cs_t0 is None:
+            self.cs_t0 = arrival_ns
+            return
+        if (arrival_ns - self.cs_t0) * 1e-9 < CONES_STATS_PERIOD_S:
+            return
+        self._contrato_emit(arrival_ns)
+
+    def _contrato_emit(self, now_ns, final=False):
+        """Evento 'cones_contrato' da janela [cs_t0, now_ns] + aviso de idade; zera a janela."""
+        ev = dict(self.cs, janela_s=round((now_ns - self.cs_t0) * 1e-9, 2), final=final,
+                  total_nao_finito=self.cs_total["n_nao_finito"],
+                  total_cor_invalida=self.cs_total["n_cor_invalida"])
+        if self.cs_ages:
+            a = np.asarray(self.cs_ages)
+            ev.update(idade_med_s=float(np.median(a)), idade_max_s=float(a.max()),
+                      idade_min_s=float(a.min()), n_idade_neg=int((a < 0).sum()),
+                      n_idade_gt_0_5=int((a > CONES_AGE_MAX_S).sum()))
+            if ev["n_idade_neg"] or ev["n_idade_gt_0_5"]:
+                self.get_logger().warning(
+                    f"cones: idade do carimbo fora de [0, {CONES_AGE_MAX_S}] s em "
+                    f"{ev['n_idade_neg'] + ev['n_idade_gt_0_5']}/{len(a)} msgs "
+                    f"(min {ev['idade_min_s']:.3f}, mediana {ev['idade_med_s']:.3f}, "
+                    f"max {ev['idade_max_s']:.3f} s): atraso no pipeline (Percepcao ou CarNode) "
+                    f"ou relogios fora de sincronia")
+        self.tele.event("cones_contrato", **ev)
+        self.cs_t0, self.cs_ages = now_ns, []
+        self.cs = dict.fromkeys(self.cs, 0)
+
     def _cb_cones_pa(self, msg):
-        xyc = np.array([[p.position.x, p.position.y, round(p.position.z)] for p in msg.poses],
+        arrival = self.get_clock().now()
+        self._contrato_stats(arrival.nanoseconds)
+        raw = np.array([[p.position.x, p.position.y, p.position.z] for p in msg.poses],
                        dtype=float).reshape(-1, 3)
+        # NaN/inf: descarta ANTES de arredondar (round(NaN) lancava excecao)
+        fin = np.isfinite(raw).all(axis=1)
+        raw = raw[fin]
+        # classe = z arredondado (np.rint = round() do Python, empate para o par);
+        # fora de 0..3 ou longe de um inteiro: descarta (o np.clip do ConeMapper
+        # trocaria a cor)
+        cls = np.rint(raw[:, 2]) + 0.0          # + 0.0: -0.0 -> 0.0, como o round()
+        ok = np.isin(cls, CONES_VALID_CLASSES) & (np.abs(raw[:, 2] - cls) <= CONES_CLASS_TOL)
+        xyc = np.c_[raw[ok, :2], cls[ok]] if ok.any() else np.empty((0, 3))
+        n_nf, n_cls = int((~fin).sum()), int((~ok).sum())
+        self.cs["n_msgs"] += 1
+        self.cs["n_vazias"] += int(len(msg.poses) == 0)
+        self.cs["n_nao_finito"] += n_nf
+        self.cs["n_cor_invalida"] += n_cls
+        self.cs_total["n_nao_finito"] += n_nf
+        self.cs_total["n_cor_invalida"] += n_cls
         stamp = rclpy.time.Time.from_msg(msg.header.stamp)
         if stamp.nanoseconds == 0:
             # Percepcao sem carimbo: usa a chegada (com o erro de latencia de antes)
             self.tele.periodic("cones_no_stamp", 5.0)
-            stamp = self.get_clock().now()
+            stamp = arrival
+        else:
+            self.cs_ages.append((arrival.nanoseconds - stamp.nanoseconds) * 1e-9)
         frame = msg.header.frame_id.lstrip('/')
         if frame and frame != 'base_link' and len(xyc):
             try:   # cones em outro frame (ex.: lidar_link) -> base_link no horario da captura
@@ -422,6 +498,11 @@ class CarNode(Node):
     def destroy_node(self):
         try:
             self._debug_map("fim_do_run")
+        except Exception:
+            pass
+        try:   # resumo final dos cones (so existe com cones_msg:=posearray)
+            if getattr(self, "cs_t0", None) is not None:
+                self._contrato_emit(self.get_clock().now().nanoseconds, final=True)
         except Exception:
             pass
         self.tele.event("run_end", laps=self.mission.lap_count, mode=self.mission.mode)
