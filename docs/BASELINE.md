@@ -402,7 +402,7 @@ Medido no `mapping_cartographer`, com `tests/replay/refaz_mapa.py --snapshot N -
 
 Rodado no `mapping_cartographer`, com as pastas antigas renomeadas durante todos os testes.
 
-- **Replay** `v2_b_20261107_145701_20261208_195149` (modo b, janela 2,5 m), voltas 4 a 17: média das medianas do `err_map` de 1,22 m e erro lateral de 0,23 m. Os 4 replays iguais de 07/12 deram 0,74 a 1,22 m e 0,17 a 0,24 m. A volta 11 passou a 0,06 m do critério contra a Fase B, como no replay `205119`.
+- **Replay** `v2_b_20261107_145701_20261208_195149` (modo b, janela 2,5 m), voltas 4 a 17: média das medianas do `err_map` de 1,22 m e erro lateral de 0,23 m. Os 4 replays iguais de 07/12 deram 0,74 a 1,22 m e 0,17 a 0,24 m. A volta 11 estourou o critério contra a Fase B: piorou 0,56 m, e o limite é 0,5 m. O replay `205119`, do código antigo, também estoura nessa volta, então é variação entre replays, e não efeito da migração.
 - **Ao vivo**, 5 voltas, todos com 0 duplicados no snapshot 5:
 
 | Run | Pista | Modo | RMSE | Derrubados (5 voltas / run) |
