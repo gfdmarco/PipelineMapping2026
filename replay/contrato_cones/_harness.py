@@ -81,6 +81,9 @@ class Tele:
         self.event(ev, **kw)
         return True
 
+    def close(self):
+        pass
+
     def of(self, ev):
         return [kw for e, kw in self.events if e == ev]
 

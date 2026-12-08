@@ -75,6 +75,20 @@ def cor_desconhecida(mod):
 
 
 @case
+def cor_fracionaria(mod):
+    """z longe de um inteiro (> 0,1) e descartado e contado: z = 2,9 (distancia no eixo
+    optico viraria laranja) e 0,49 saem; 1,0 e 0,98 ficam (como amarelo)."""
+    s = H.fake_self(mod, 10 * S)
+    cb = mod.CarNode._cb_cones_pa
+    cb(s, H.pose_array([(5, 1, 2.9), (6, 1, 0.49), (7, -1, 1.0), (8, -1, 0.98)], 10 * S))
+    cones = s.calls[0][0]
+    assert cones[:, 1].tolist() == [7, 8], f"frente {cones[:, 1].tolist()} (esperado [7, 8])"
+    assert cones[:, 2].tolist() == [1, 1], f"classes {cones[:, 2].tolist()}"
+    ev = flush(s, cb, 10 * S)
+    assert ev.get('n_cor_invalida') == 2, f"n_cor_invalida={ev.get('n_cor_invalida')}"
+
+
+@case
 def vetor_vazio(mod):
     """Vetor vazio = 'nao ha cones': process recebe (0,3), nenhuma deteccao gravada."""
     s = H.fake_self(mod, 10 * S)
@@ -158,6 +172,47 @@ def qos_best_effort_e_reliable(mod):
         assert n_be > 0, f"best_effort: 0 mensagens (reliable: {n_rel})"
     finally:
         rclpy.shutdown()
+
+
+def _carnode_real(mod, cones_msg):
+    """CarNode de verdade (fsds com stub) com a telemetria do harness."""
+    import rclpy
+    run_dir = os.path.join(os.environ.get('TMPDIR', '/tmp'), f'contrato_cones_{os.getpid()}')
+    os.environ.setdefault('MAPPING_RUN_DIR', run_dir)
+    os.makedirs(os.environ['MAPPING_RUN_DIR'], exist_ok=True)
+    rclpy.init(args=['--ros-args', '-p', f'cones_msg:={cones_msg}',
+                     '-p', f'cones_topic:=/teste_contrato/final_{os.getpid()}'])
+    car = mod.CarNode()
+    car.tele.close()
+    car.tele = H.Tele(H.FakeClock())
+    car.process = lambda *a, **k: None
+    return car
+
+
+@case
+def resumo_final_destroy_node(mod):
+    """destroy_node emite o ultimo 'cones_contrato' (final=True) com posearray, e nao
+    quebra nem emite nada com cones_msg:=array."""
+    import rclpy
+    for modo in ('posearray', 'array'):
+        car = _carnode_real(mod, modo)
+        try:
+            if modo == 'posearray':
+                stamp = car.get_clock().now().nanoseconds
+                for _ in range(2):          # 2 msgs na mesma janela (< 5 s): sem evento ainda
+                    car._cb_cones_pa(H.pose_array([(5, 1, 0), (6, 1, 7)], stamp))
+                assert not car.tele.of('cones_contrato'), "evento antes do fim da janela"
+            car.destroy_node()              # nao pode lancar
+            ev = car.tele.of('cones_contrato')
+            if modo == 'posearray':
+                assert ev, "posearray: destroy_node nao emitiu o resumo final"
+                assert ev[-1].get('final') is True and ev[-1].get('n_msgs') == 2 \
+                    and ev[-1].get('n_cor_invalida') == 2, f"posearray: resumo {ev[-1]}"
+            else:
+                assert not ev, f"array: emitiu cones_contrato {ev}"
+            assert car.tele.of('run_end'), f"{modo}: run_end nao emitido"
+        finally:
+            rclpy.shutdown()
 
 
 def main():
