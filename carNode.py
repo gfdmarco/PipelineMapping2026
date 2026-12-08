@@ -100,6 +100,12 @@ class CarNode(Node):
         p('freeze_after_laps', 3)
         p('ins_odom_topic', '/imu/odometry')
         p('ins_timeout_s', 0.2)
+        # memoria curta de cones (s) para a rota LOCAL (EXPLORE e fallback do
+        # TRACK), no frame odom com a pose no carimbo; 0 = so o frame atual.
+        # Desligar: local_memory_s:=0.0 (o Humble rejeita o inteiro 0 num
+        # parametro DOUBLE e o no nao sobe). Replay: so com replay.sh --rate 1
+        # (a janela e em segundos de parede, ver localMemory.py).
+        p('local_memory_s', 5.0)
         g = lambda n: self.get_parameter(n).value
 
         self.tele = Telemetry("carNode", logger=self.get_logger())
@@ -112,7 +118,8 @@ class CarNode(Node):
             freeze_after_laps=g('freeze_after_laps'),
             # no TRACK o build da trajetoria sai do lock e da thread do controle
             # (_build_worker); o EXPLORE continua sincrono
-            defer_track_builds=True)
+            defer_track_builds=True,
+            local_memory_s=g('local_memory_s'))
         self.cones_timeout = g('cones_timeout_s')
         self.ins_timeout = g('ins_timeout_s')
 
@@ -167,7 +174,8 @@ class CarNode(Node):
                         pos_threshold=g('position_threshold_m'),
                         heading_threshold_deg=g('heading_threshold_deg'),
                         rearm_dist=g('rearm_distance_m'),
-                        ins_odom_topic=g('ins_odom_topic'), ins_timeout=g('ins_timeout_s'))
+                        ins_odom_topic=g('ins_odom_topic'), ins_timeout=g('ins_timeout_s'),
+                        local_memory_s=g('local_memory_s'))
         # Vamos usar este array para salvar as detecções de cones a fim de corrigir as posições quando tiver loop closure
         self.detections = []
 
@@ -270,7 +278,7 @@ class CarNode(Node):
             # (horario em segundos [float], cones (N,3) no frame do carro, volta)
             self.detections.append((stamp.nanoseconds * 1e-9, cones.copy(),
                                     self.mission.lap_count))
-        self.process(cones, self.get_pose("map", stamp))
+        self.process(cones, self.get_pose("map", stamp), self.get_pose("odom", stamp))
 
     def _internal_perception(self):
         [image] = self.client.simGetImages(
@@ -279,7 +287,7 @@ class CarNode(Node):
         cones = self.perception.detectCones(image)
         self.process(np.asarray(cones, dtype=float).reshape(-1, 3) if np.size(cones) else np.empty((0, 3)))
 
-    def process(self, cones, pose_meas=None):
+    def process(self, cones, pose_meas=None, pose_odom_meas=None):
         now = self.get_clock().now()
         dt = 0.0 if self.last_time is None else (now - self.last_time).nanoseconds * 1e-9
         self.last_time = now
@@ -293,7 +301,8 @@ class CarNode(Node):
             return
         with self.lock:
             steer, thr, brk = self.mission.step(cones, pose_map, pose_odom, speed, dt,
-                                                self.tele.clock(), pose_meas=pose_meas)
+                                                self.tele.clock(), pose_meas=pose_meas,
+                                                pose_odom_meas=pose_odom_meas)
         # no TRACK quem comanda e o _track_control; aqui so se caiu na rota local
         track_owned = self.mission.mode == 'TRACK' and self.mission.last_source == 'global'
         if self.controlEnabled and not track_owned:

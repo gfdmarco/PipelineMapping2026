@@ -28,6 +28,7 @@ import numpy as np
 
 from . import pathPlanning, control, globalPlanning
 from .coneMapper import ConeMapper
+from .localMemory import LocalConeMemory
 from .frames import wrap_angle, car_to_world
 
 EXPLORE, TRACK = "EXPLORE", "TRACK"
@@ -188,8 +189,13 @@ class ProgressCounter:
 
 class Mission:
     def __init__(self, tele, lap_kwargs=None, freeze_map_in_track=False, freeze_after_laps=0,
-                 defer_track_builds=False):
+                 defer_track_builds=False, local_memory_s=0.0):
         self.tele = tele
+        # memoria curta de cones (frame odom) para o planejador LOCAL: os
+        # cones vistos nos ultimos local_memory_s entram na rota local
+        # (EXPLORE e fallback do TRACK). 0 = so o frame atual (padrao; o
+        # simulador 2D fica como sempre). Nao mexe no mapa global nem na volta.
+        self.local_memory = LocalConeMemory(local_memory_s) if local_memory_s and local_memory_s > 0 else None
         # True (CarNode): no TRACK, o fechamento de volta so registra o pedido
         # (build_pending) e quem chama monta a trajetoria fora do lock e da
         # thread do controle (prepare_build/compute_build/apply_build).
@@ -236,10 +242,12 @@ class Mission:
         self.last_cmd = (0.0, 0.0, 0.0)
 
     # ------------------------------------------------------------------
-    def step(self, cones, pose_map, pose_odom, speed, dt, t, pose_meas=None):
+    def step(self, cones, pose_map, pose_odom, speed, dt, t, pose_meas=None, pose_odom_meas=None):
         """pose_meas: pose map no INSTANTE DA CAPTURA dos cones (TF no stamp
         da mensagem). Sem ela o mapa usa a pose atual e herda a latencia da
-        percepcao: 100 ms a 4 m/s = 0.4 m de erro ao longo da pista."""
+        percepcao: 100 ms a 4 m/s = 0.4 m de erro ao longo da pista.
+        pose_odom_meas: idem no frame odom (memoria local); sem ela, a pose
+        odom atual."""
         self.frame += 1
         cones = np.asarray(cones, dtype=float).reshape(-1, 3) if np.size(cones) else np.empty((0, 3))
         lap_now = self.lap_count          # voltas completas ate aqui
@@ -291,15 +299,23 @@ class Mission:
                 and t - self.last_build_try > RETRY_PERIOD):
             self._try_build(t, reason="retry")
 
-        # 3) rota
+        # 3) rota. Memoria local: atualizada em TODO frame (o fallback do
+        #    TRACK ja encontra historico); so entra na rota local.
         tp = time.perf_counter()
+        plan_in, n_mem, n_far = cones, None, None
+        if self.local_memory is not None:
+            po_meas = pose_odom_meas if pose_odom_meas is not None else pose_odom
+            if self.local_memory.update(cones, po_meas, t, speed):
+                self.tele.periodic("local_memory_reset", 5.0, resets=self.local_memory.resets)
+            if pose_odom is not None and po_meas is not None:
+                plan_in, n_mem, n_far = self.local_memory.plan_cones(cones, po_meas, pose_odom, t)
         v_target, xtrack, source = None, None, "local"
         if self.mode == TRACK and self.trajectory is not None:
             path, v_target, xtrack = self._track_route(pose_map, t)
             if path is not None:
                 self.path, source = path, "global"
         if source == "local":
-            self.path = self.local_planner.planPath(cones)
+            self.path = self.local_planner.planPath(plan_in)
         plan_ms = (time.perf_counter() - tp) * 1e3
 
         # 4) controle (no TRACK com timer, quem comanda e o control_step)
@@ -311,6 +327,8 @@ class Mission:
         self.last_source = source
 
         cls = cones[:, 2].astype(int) if len(cones) else np.empty(0, dtype=int)
+        mem = {} if self.local_memory is None else {
+            "n_mem": n_mem, "n_far": n_far, "n_plan": len(plan_in), "mem_size": len(self.local_memory)}
         self.tele.event(
             "frame", lap=lap_now + 1, mode=self.mode, src_path=source,
             n=len(cones), nb=int((cls == 0).sum()), ny=int((cls == 1).sum()),
@@ -324,7 +342,7 @@ class Mission:
             pm=list(pose_map) if pose_map is not None else None,
             po=list(pose_odom) if pose_odom is not None else None,
             m_new=mstats["n_new"], m_assoc=mstats["n_assoc"], m_far=mstats["n_far"],
-            **self.mapper.counts())
+            **self.mapper.counts(), **mem)
         self.tele.periodic("lap_check", 1.0, **self.laps.last)
         return steer, thr, brk
 
