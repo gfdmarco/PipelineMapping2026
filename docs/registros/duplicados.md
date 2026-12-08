@@ -1,3 +1,14 @@
+> **Nota (Etapa 6, migração de 08/12/2026):** este registro é anterior à migração e não foi reescrito. Os caminhos citados são os do `Mapping2026`. Correspondência com o `mapping_cartographer`:
+>
+> | Antes | Agora |
+> |---|---|
+> | scripts `.py` de `Tests/Tests/replay/` e das subpastas `duplicados/`, `memoria_cones/`, `localizacao/`, `localizacao_v2/` | `tests/replay/` |
+> | `test_*_offline.py`, `_harness.py` | `tests/unitarios/` |
+> | `Tests/Tests/sim2d/sim2d.py`, `replay/memoria_cones/sim2d_memoria.py` | `tests/sim2d/` |
+> | `~/Mapping2026/Pipeline/src/autonomous_vehicle` | `src/pipeline/autonomous_vehicle` |
+> | `~/Mapping2026/runs/` | `runs/` |
+> | `*.patch`, `*_novo.py`, `carNode_orig.py`, `fase_a.sh`, `fase_b.sh`, `lap3_cutover.py`, `dedup_relay.py`, `compare_fase_b.py`, `regressao_bag.py` | não migraram (continuam no `Mapping2026`) |
+
 # Duplicados no mapa congelado e trajetória fora do lock (08/12)
 
 Dois trabalhos do mesmo dia sobre o `carNode.py` e o `core.py` do `autonomous_vehicle`. Os dois já estão no `main`, pelo PR #1 (`fix/reproject-por-volta`):

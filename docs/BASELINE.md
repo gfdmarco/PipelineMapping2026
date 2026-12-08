@@ -1,3 +1,23 @@
+> **Nota (Etapa 6, migração de 08/12/2026):** este registro é anterior à migração e não foi reescrito. Os caminhos citados são os do `Mapping2026`. Correspondência com o `mapping_cartographer`:
+>
+> | Antes | Agora |
+> |---|---|
+> | `~/Mapping2026/Tests/Tests/run.sh` | `tests/rodar_simulacao.sh` |
+> | `replay/localizacao_v2/replay_v2.sh` | `tests/rodar_replay_localizacao.sh` |
+> | `replay/localizacao_v2/troca_v2.py`; `replay/localizacao/fase_b_start.py` | `src/slam/localizacao/` |
+> | `.lua` (`SLAM/SLAM/.../first_slam/config`, `replay/localizacao`, `replay/localizacao_v2`) | `src/slam/config/` |
+> | scripts `.py` de `Tests/Tests/replay/` e das subpastas `duplicados/`, `memoria_cones/`, `localizacao/`, `localizacao_v2/` | `tests/replay/` |
+> | `test_*_offline.py`, `_harness.py` | `tests/unitarios/` |
+> | `Tests/Tests/sim2d/sim2d.py`, `replay/memoria_cones/sim2d_memoria.py` | `tests/sim2d/` |
+> | `loop_monitor.py`, `map_viewer.py`, `viz_node.py`, `diag_check.py` (raiz do `Tests/Tests`) | `tests/monitores/` |
+> | `Tests/Tests/analysis/` | `tests/analysis/` |
+> | `SLAM/SLAM/src/simulator_comunication/.../main.py`, `sbg_mock.py` | `src/simulacao/` |
+> | `~/Mapping2026/Pipeline/src/autonomous_vehicle` | `src/pipeline/autonomous_vehicle` |
+> | `~/Mapping2026/SLAM/SLAM` | `src/slam/` e `src/simulacao/` (só o estado atual, sem histórico) |
+> | `~/Mapping2026/Tests/Tests` | `tests/`, `docs/` e `src/slam/` |
+> | `~/Mapping2026/runs/` | `runs/` |
+> | `*.patch`, `*_novo.py`, `carNode_orig.py`, `fase_a.sh`, `fase_b.sh`, `lap3_cutover.py`, `dedup_relay.py`, `compare_fase_b.py`, `regressao_bag.py` | não migraram (continuam no `Mapping2026`) |
+
 # Baseline 2026-11 (tag baseline-2026-11 nos 3 repositórios)
 
 Criado em 2026-11-21 19:20.

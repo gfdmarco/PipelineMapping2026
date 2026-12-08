@@ -1,3 +1,14 @@
+> **Nota (Etapa 6, migração de 08/12/2026):** este registro é anterior à migração e não foi reescrito. Os caminhos citados são os do `Mapping2026`. Correspondência com o `mapping_cartographer`:
+>
+> | Antes | Agora |
+> |---|---|
+> | `Tests/Tests/replay/replay.sh` | `tests/rodar_replay.sh` |
+> | `replay/localizacao_v2/troca_v2.py`; `replay/localizacao/fase_b_start.py` | `src/slam/localizacao/` |
+> | `.lua` (`SLAM/SLAM/.../first_slam/config`, `replay/localizacao`, `replay/localizacao_v2`) | `src/slam/config/` |
+> | scripts `.py` de `Tests/Tests/replay/` e das subpastas `duplicados/`, `memoria_cones/`, `localizacao/`, `localizacao_v2/` | `tests/replay/` |
+> | `~/Mapping2026/runs/` | `runs/` |
+> | `*.patch`, `*_novo.py`, `carNode_orig.py`, `fase_a.sh`, `fase_b.sh`, `lap3_cutover.py`, `dedup_relay.py`, `compare_fase_b.py`, `regressao_bag.py` | não migraram (continuam no `Mapping2026`) |
+
 # A10 v1 — localização pura do Cartographer depois da volta 3 (duas fases)
 
 Isola a **localização pura**: mapeia normalmente até o fim da volta 3, congela
