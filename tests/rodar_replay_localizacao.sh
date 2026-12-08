@@ -1,29 +1,30 @@
 #!/bin/bash
-# replay_v2.sh -- A10 v2: mapeia e troca para localizacao pura NUMA EXECUCAO SO,
+# rodar_replay_localizacao.sh -- A10 v2: mapeia e troca para localizacao pura NUMA EXECUCAO SO,
 # com o bag tocando do inicio ao fim, sem pausa e sem --start-offset. Quem
-# decide e executa a troca e o troca_v2.py (sem GT); ver README.md.
+# decide e executa a troca e o troca_v2.py (sem GT); ver src/slam/localizacao/README.md.
 #
 # Uso:
-#   ./replay_v2.sh --modo a|b [--lua arquivo.lua] [pasta_do_bag]
+#   ./rodar_replay_localizacao.sh --modo a|b [--lua arquivo.lua] [pasta_do_bag]
 #     a: finish + write_state + reinicia o cartographer_node com
 #        -load_state_filename -load_frozen_state (trajetoria 0 FROZEN, como a v1)
 #     b: finish + start_trajectory no mesmo no (trajetoria 0 FINISHED)
 #   --lua: lua de MAPEAMENTO no lugar do original (caminho absoluto ou relativo
-#        a esta pasta), ex. fsds_cartographer_janela25.lua. So no modo b: la o
+#        a src/slam/config), ex. fsds_cartographer_janela25.lua. So no modo b: la o
 #        POSE_GRAPH inteiro vem desse lua (no modo a o no recarregado usa o da v1).
 #        O nome da pasta do run ganha o sufixo _<nome do lua sem .lua>.
-#   default do bag: ~/Mapping2026/runs/20261107_145701/bag
+#   default do bag: <raiz>/runs/20261107_145701/bag
 #
-# Nao altera nada fora de localizacao_v2/: sem --lua, usa o lua ORIGINAL de first_slam/config
-# para mapear e o lua de localizacao da v1 (../localizacao/) para localizar.
+# Sem --lua, usa o lua ORIGINAL (src/slam/config/fsds_cartographer.lua) para mapear
+# e o lua de localizacao da v1 (src/slam/config/) para localizar.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPLAY_DIR="$(dirname "$SCRIPT_DIR")"
-TESTS_DIR="$(dirname "$REPLAY_DIR")"
-V1_DIR="$REPLAY_DIR/localizacao"
-M=~/Mapping2026
-CONFIG_DIR="$M/SLAM/SLAM/src/first_slam/first_slam/config"
-PIPE="$M/Pipeline/src/autonomous_vehicle"
+export MAPPING_ROOT="$(dirname "$SCRIPT_DIR")"
+export MAPPING_ENGINE_DIR="${MAPPING_ENGINE_DIR:-$(dirname "$MAPPING_ROOT")/mapping_engine}"
+M="$MAPPING_ROOT"
+REPLAY_DIR="$SCRIPT_DIR/replay"           # odom_tf_replay.py, static_tf_replay.py, qos_overrides.yaml
+CONFIG_DIR="$M/src/slam/config"          # os 3 lua
+LOC_PY_DIR="$M/src/slam/localizacao"     # troca_v2.py, fase_b_start.py
+PIPE="$M/src/pipeline/autonomous_vehicle"
 WAIT_S=20
 
 MODO=""
@@ -48,32 +49,29 @@ MAP_BASE="fsds_cartographer.lua"
 LUA_TAG=""
 if [ -n "$MAP_LUA_ARG" ]; then
   [ "$MODO" = b ] || { echo "ERRO: --lua so vale no modo b (no modo a o no recarregado usa o lua da v1)"; exit 1; }
-  case "$MAP_LUA_ARG" in /*) MAP_LUA_PATH="$MAP_LUA_ARG";; *) MAP_LUA_PATH="$SCRIPT_DIR/$MAP_LUA_ARG";; esac
+  case "$MAP_LUA_ARG" in /*) MAP_LUA_PATH="$MAP_LUA_ARG";; *) MAP_LUA_PATH="$CONFIG_DIR/$MAP_LUA_ARG";; esac
   [ -f "$MAP_LUA_PATH" ] || { echo "ERRO: lua $MAP_LUA_PATH nao encontrado"; exit 1; }
   MAP_DIR="$(cd "$(dirname "$MAP_LUA_PATH")" && pwd)"
   MAP_BASE="$(basename "$MAP_LUA_PATH")"
   LUA_TAG="_${MAP_BASE%.lua}"
 fi
-LOC_LUA="$V1_DIR/fsds_cartographer_localization.lua"
-for f in "$MAP_DIR/$MAP_BASE" "$LOC_LUA" "$V1_DIR/static_tf_replay.py" \
-         "$V1_DIR/fase_b_start.py" "$SCRIPT_DIR/troca_v2.py"; do
+LOC_LUA="$CONFIG_DIR/fsds_cartographer_localization.lua"
+for f in "$MAP_DIR/$MAP_BASE" "$LOC_LUA" "$REPLAY_DIR/static_tf_replay.py" \
+         "$LOC_PY_DIR/fase_b_start.py" "$LOC_PY_DIR/troca_v2.py"; do
   [ -f "$f" ] || { echo "ERRO: $f nao encontrado"; exit 1; }
 done
 
-# --- ambiente ROS2: igual ao replay.sh ---
+# --- ambiente ROS2: igual ao rodar_replay.sh ---
 ROS_SETUP=/opt/ros/humble/setup.bash
-SLAM_SETUP="$M/SLAM/SLAM/install/setup.bash"
 if [ -z "$ROS_DISTRO" ]; then
   [ -f "$ROS_SETUP" ] || { echo "ERRO: $ROS_SETUP nao encontrado"; exit 1; }
   source "$ROS_SETUP"
 fi
-[ -f "$SLAM_SETUP" ] || { echo "ERRO: $SLAM_SETUP nao encontrado (rode colcon build em ~/Mapping2026/SLAM/SLAM)"; exit 1; }
-source "$SLAM_SETUP"
 # binario direto (nao `ros2 run`, que cria um processo filho): o $! precisa ser
 # o PID do proprio cartographer_node para o SIGKILL do modo a.
 CARTO_BIN="$(ros2 pkg prefix cartographer_ros)/lib/cartographer_ros/cartographer_node"
 [ -x "$CARTO_BIN" ] || { echo "ERRO: $CARTO_BIN nao encontrado"; exit 1; }
-echo "=== ROS2 $ROS_DISTRO + workspace SLAM carregados ==="
+echo "=== ROS2 $ROS_DISTRO carregado ==="
 
 export MAPPING_RUN_DIR="$M/runs/v2_${MODO}_${RUN_ID}_$(date +%Y%m%d_%H%M%S)${LUA_TAG}"
 OUT="$MAPPING_RUN_DIR"
@@ -84,12 +82,12 @@ echo "=== RUN_DIR: $OUT  (modo $MODO, lua de mapeamento $MAP_DIR/$MAP_BASE, bag 
 PATTERNS=(
   "cartographer_occupancy_grid_node"
   "cartographer_node"
-  "localizacao_v2/troca_v2.py"
-  "localizacao/static_tf_replay.py"
+  "localizacao/troca_v2.py"
+  "replay/static_tf_replay.py"
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
   "replay/odom_tf_replay.py"
-  "Tests/loop_monitor.py"
+  "monitores/loop_monitor.py"
   "ros2 bag record.*v2_tf"
   "ros2 bag play"      # generico de proposito (licao da v1: player de outro bag sobrando)
 )
@@ -179,7 +177,7 @@ start_carto_mapping() {
 
 start_carto_localization() {
   "$CARTO_BIN" \
-      -configuration_directory "$V1_DIR" \
+      -configuration_directory "$CONFIG_DIR" \
       -configuration_basename fsds_cartographer_localization.lua \
       -load_state_filename "$OUT/mapa_v2.pbstream" \
       -load_frozen_state=true \
@@ -228,7 +226,7 @@ PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler
 # TFs estaticas do bag inteiro, num unico StaticTransformBroadcaster: um no que
 # nasce no meio do bag (o cartographer novo do modo a) nao recebe com certeza
 # todas pelo transient_local de profundidade 1 do /tf_static do player.
-python3 "$V1_DIR/static_tf_replay.py" --ros-args -p use_sim_time:=true -p bag_dir:="$BAG_DIR" \
+python3 "$REPLAY_DIR/static_tf_replay.py" --ros-args -p use_sim_time:=true -p bag_dir:="$BAG_DIR" \
     > "$OUT/static_tf_replay.log" 2>&1 &
 
 echo "=== Cartographer (lua ORIGINAL, le /v2/points_level e /v2/odom_2d da porta) ==="
@@ -237,15 +235,15 @@ start_carto_mapping
 echo "=== cartographer_occupancy_grid_node / loop_monitor / gravacao de /tf ==="
 ros2 run cartographer_ros cartographer_occupancy_grid_node --resolution 0.05 \
     --ros-args -p use_sim_time:=true > "$OUT/occupancy_grid.log" 2>&1 &
-python3 "$TESTS_DIR/loop_monitor.py" --ros-args -p use_sim_time:=true \
+python3 "$SCRIPT_DIR/monitores/loop_monitor.py" --ros-args -p use_sim_time:=true \
     > "$OUT/loop_monitor.log" 2>&1 &
 ros2 bag record -o "$OUT/v2_tf" /tf /tracked_pose \
     < /dev/null > "$OUT/tf_record.log" 2>&1 &
 
 echo "=== troca_v2.py (modo $MODO) ==="
-python3 "$SCRIPT_DIR/troca_v2.py" --ros-args -p use_sim_time:=true \
+python3 "$LOC_PY_DIR/troca_v2.py" --ros-args -p use_sim_time:=true \
     -p modo:="$MODO" -p out_dir:="$OUT" \
-    -p loc_config_dir:="$V1_DIR" -p loc_config_basename:=fsds_cartographer_localization.lua \
+    -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:=fsds_cartographer_localization.lua \
     > "$OUT/troca_v2.log" 2>&1 &
 TROCA_PID=$!
 

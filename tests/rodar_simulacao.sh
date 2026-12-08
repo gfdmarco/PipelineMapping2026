@@ -1,40 +1,41 @@
 #!/bin/bash
-# run.sh -- sobe o pipeline completo de SLAM no FSDS com telemetria.
+# rodar_simulacao.sh -- sobe o pipeline completo de SLAM no FSDS com telemetria.
 #
-# Pre-requisito: FSDS aberto (mapa carregado). O source do ROS2 (humble) e do
-# workspace do SLAM e feito aqui mesmo.
+# Pre-requisito: FSDS aberto (mapa carregado). O source do ROS2 (humble) e
+# feito aqui mesmo.
 #
 # Uso:
-#   ./run.sh              -> bridge + Cartographer + loop_monitor + viz + CarNode + map_viewer + rosbag
-#   ./run.sh --no-car     -> sem CarNode (dirige voce, ou so para olhar o SLAM)
-#   ./run.sh --no-viewer  -> sem matplotlib (rodadas longas)
-#   ./run.sh --no-bag     -> sem gravar rosbag (a gravacao ocupa ~0,5 MB/s)
-#   ./run.sh --localizacao -> A10 v2 (modo b, janela 2,5 m): mapeia as voltas 1-3,
+#   ./rodar_simulacao.sh              -> bridge + Cartographer + loop_monitor + viz + CarNode + map_viewer + rosbag
+#   ./rodar_simulacao.sh --no-car     -> sem CarNode (dirige voce, ou so para olhar o SLAM)
+#   ./rodar_simulacao.sh --no-viewer  -> sem matplotlib (rodadas longas)
+#   ./rodar_simulacao.sh --no-bag     -> sem gravar rosbag (a gravacao ocupa ~0,5 MB/s)
+#   ./rodar_simulacao.sh --localizacao -> A10 v2 (modo b, janela 2,5 m): mapeia as voltas 1-3,
 #                            troca sozinho para localizacao pura e localiza ate o fim
-#                            (replay/localizacao_v2/troca_v2.py; ver o README de la)
-#   INS_ERROR=gt ./run.sh    -> INS perfeita (depuracao)
-#   INS_ERROR=drift ./run.sh -> odometria com deriva antiga (comparar com runs ate 22/10)
+#                            (src/slam/localizacao/troca_v2.py; ver o README de la)
+#   INS_ERROR=gt ./rodar_simulacao.sh    -> INS perfeita (depuracao)
+#   INS_ERROR=drift ./rodar_simulacao.sh -> odometria com deriva antiga (comparar com runs ate 22/10)
 #   (default INS_ERROR=ins: erros do SBG Ellipse2-D; ODOM_MODE ainda e aceito)
 #
 # INS: o sbg_mock.py faz o papel do driver do SBG Ellipse2-D (mesmos topicos
 # /imu/*, mesma TF odom->base_link, mesmo YAML do driver: sbg_mock.yaml). No
 # carro, troque o sbg_mock pelo sbg_device e nada mais muda.
 #
-# Tudo grava em ~/Mapping2026/runs/<data_hora>/ (*.jsonl, *.log e o rosbag em
+# Tudo grava em <raiz>/runs/<data_hora>/ (*.jsonl, *.log e o rosbag em
 # bag/, com os mesmos topicos do bag_volta_gt para o replay offline). No fim:
-#   python3 analysis/analyze_runs.py ~/Mapping2026/runs/<data_hora>
+#   python3 analysis/analyze_runs.py ../runs/<data_hora>
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-M=~/Mapping2026
-CONFIG_DIR="$M/SLAM/SLAM/src/first_slam/first_slam/config"
-BRIDGE="$M/SLAM/SLAM/src/simulator_comunication/simulator_comunication/main.py"
-SBG_MOCK="$M/SLAM/SLAM/src/simulator_comunication/simulator_comunication/sbg_mock.py"
-SBG_YAML="$M/SLAM/SLAM/src/simulator_comunication/simulator_comunication/sbg_mock.yaml"
+export MAPPING_ROOT="$(dirname "$SCRIPT_DIR")"
+export MAPPING_ENGINE_DIR="${MAPPING_ENGINE_DIR:-$(dirname "$MAPPING_ROOT")/mapping_engine}"
+M="$MAPPING_ROOT"
+CONFIG_DIR="$M/src/slam/config"          # os 3 lua (mapeamento, janela25, localizacao)
+BRIDGE="$M/src/simulacao/main.py"
+SBG_MOCK="$M/src/simulacao/sbg_mock.py"
+SBG_YAML="$M/src/simulacao/sbg_mock.yaml"
 INS_ERROR=${INS_ERROR:-${ODOM_MODE:-ins}}
-PIPE="$M/Pipeline/src/autonomous_vehicle"
+PIPE="$M/src/pipeline/autonomous_vehicle"
 # A10 v2 (so com --localizacao)
-V2_DIR="$SCRIPT_DIR/replay/localizacao_v2"
-LOC_DIR="$SCRIPT_DIR/replay/localizacao"
+LOC_PY_DIR="$M/src/slam/localizacao"     # troca_v2.py, svc_util_mt.py, fase_b_start.py
 V2_MAP_LUA="fsds_cartographer_janela25.lua"
 V2_LOC_LUA="fsds_cartographer_localization.lua"
 
@@ -45,18 +46,20 @@ done
 
 # --- ambiente ROS2: dispensa o source manual em cada terminal ---
 ROS_SETUP=/opt/ros/humble/setup.bash
-SLAM_SETUP="$M/SLAM/SLAM/install/setup.bash"
 if [ -z "$ROS_DISTRO" ]; then
   [ -f "$ROS_SETUP" ] || { echo "ERRO: $ROS_SETUP nao encontrado"; exit 1; }
   source "$ROS_SETUP"
 fi
-[ -f "$SLAM_SETUP" ] || { echo "ERRO: $SLAM_SETUP nao encontrado (rode colcon build em ~/Mapping2026/SLAM/SLAM)"; exit 1; }
-source "$SLAM_SETUP"
-echo "=== ROS2 $ROS_DISTRO + workspace SLAM carregados ==="
+echo "=== ROS2 $ROS_DISTRO carregado ==="
+
+# --- mapping_engine: biblioteca fsds e modelo YOLO ---
+for f in "$MAPPING_ENGINE_DIR/fsds_python/fsds" "$MAPPING_ENGINE_DIR/modelos/best.pt"; do
+  [ -e "$f" ] || { echo "ERRO: $f nao encontrado (clone o mapping_engine ao lado do mapping_cartographer e rode o instalar.sh, ou defina MAPPING_ENGINE_DIR)"; exit 1; }
+done
 
 if [ $RUN_LOC = 1 ]; then
-  for f in "$V2_DIR/troca_v2.py" "$V2_DIR/svc_util_mt.py" "$V2_DIR/$V2_MAP_LUA" \
-           "$LOC_DIR/$V2_LOC_LUA" "$LOC_DIR/fase_b_start.py"; do
+  for f in "$LOC_PY_DIR/troca_v2.py" "$LOC_PY_DIR/svc_util_mt.py" "$CONFIG_DIR/$V2_MAP_LUA" \
+           "$CONFIG_DIR/$V2_LOC_LUA" "$LOC_PY_DIR/fase_b_start.py"; do
     [ -f "$f" ] || { echo "ERRO: --localizacao precisa de $f"; exit 1; }
   done
 fi
@@ -67,7 +70,7 @@ echo "$MAPPING_RUN_DIR" > "$M/runs/CURRENT"      # outros terminais caem na mesm
 cp "$CONFIG_DIR/fsds_cartographer.lua" "$MAPPING_RUN_DIR/"   # config usada fica junto do run
 cp "$SBG_YAML" "$MAPPING_RUN_DIR/"                            # idem para a INS
 if [ $RUN_LOC = 1 ]; then
-  cp "$V2_DIR/$V2_MAP_LUA" "$LOC_DIR/$V2_LOC_LUA" "$MAPPING_RUN_DIR/"   # os lua que valem neste run
+  cp "$CONFIG_DIR/$V2_MAP_LUA" "$CONFIG_DIR/$V2_LOC_LUA" "$MAPPING_RUN_DIR/"   # os lua que valem neste run
 fi
 echo "=== RUN_DIR: $MAPPING_RUN_DIR ==="
 
@@ -78,15 +81,15 @@ PATTERNS=(
   "cartographer_node"
   "static_transform_publisher.*lidar_link"
   "static_transform_publisher.*imu_link"
-  "simulator_comunication/main.py"
-  "simulator_comunication/sbg_mock.py"
+  "simulacao/main.py"
+  "simulacao/sbg_mock.py"
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
-  "Tests/loop_monitor.py"
-  "Tests/viz_node.py"
-  "Tests/map_viewer.py"
+  "monitores/loop_monitor.py"
+  "monitores/viz_node.py"
+  "monitores/map_viewer.py"
   "autonomous_vehicle.carNode"
-  "localizacao_v2/troca_v2.py"
+  "localizacao/troca_v2.py"
 )
 kill_pipeline() {
   for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done
@@ -224,7 +227,7 @@ PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler
 if [ $RUN_LOC = 1 ]; then
   echo "=== Cartographer (A10 v2: $V2_MAP_LUA, le /v2/* da porta do troca_v2.py) ==="
   ros2 run cartographer_ros cartographer_node \
-      --configuration_directory "$V2_DIR" \
+      --configuration_directory "$CONFIG_DIR" \
       --configuration_basename "$V2_MAP_LUA" \
       --ros-args \
       --remap odom:=/v2/odom_2d \
@@ -235,9 +238,9 @@ if [ $RUN_LOC = 1 ]; then
   # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
   ESPERAR_CARNODE=3; [ $RUN_CAR = 1 ] || ESPERAR_CARNODE=0
   echo "=== A10 v2: troca_v2.py (porta /mapping/* -> /v2/*; troca depois da volta 3, esperar_voltas_carnode=$ESPERAR_CARNODE) ==="
-  python3 "$V2_DIR/troca_v2.py" --ros-args \
+  python3 "$LOC_PY_DIR/troca_v2.py" --ros-args \
       -p modo:=b -p out_dir:="$MAPPING_RUN_DIR" \
-      -p loc_config_dir:="$LOC_DIR" -p loc_config_basename:="$V2_LOC_LUA" \
+      -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:="$V2_LOC_LUA" \
       -p ao_vivo:=true -p troca_max_s:=1.0 -p esperar_voltas_carnode:=$ESPERAR_CARNODE \
       > "$MAPPING_RUN_DIR/troca_v2.log" 2>&1 &
   TROCA_PID=$!
@@ -271,10 +274,10 @@ if [ $RUN_BAG = 1 ]; then
 fi
 
 echo "=== loop_monitor (loop closures, saltos map->odom, erro vs GT) ==="
-python3 "$SCRIPT_DIR/loop_monitor.py" > >(tee "$MAPPING_RUN_DIR/loop_monitor.log") 2>&1 &
+python3 "$SCRIPT_DIR/monitores/loop_monitor.py" > >(tee "$MAPPING_RUN_DIR/loop_monitor.log") 2>&1 &
 
 echo "=== viz_node (RViz) ==="
-python3 "$SCRIPT_DIR/viz_node.py" > "$MAPPING_RUN_DIR/viz.log" 2>&1 &
+python3 "$SCRIPT_DIR/monitores/viz_node.py" > "$MAPPING_RUN_DIR/viz.log" 2>&1 &
 
 if [ $RUN_CAR = 1 ]; then
   echo "=== CarNode ==="
@@ -284,7 +287,7 @@ if [ $RUN_CAR = 1 ]; then
 
 if [ $RUN_VIEWER = 1 ]; then
   echo "=== map_viewer (feche a janela para encerrar) ==="
-  python3 "$SCRIPT_DIR/map_viewer.py"
+  python3 "$SCRIPT_DIR/monitores/map_viewer.py"
 else
   echo "=== rodando sem viewer: Ctrl+C para encerrar ==="
   wait
