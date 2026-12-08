@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.10)
+project(carto_offline C CXX)
+set(CMAKE_CXX_STANDARD 17)
+# No seu PC: cmake .. -DCMAKE_PREFIX_PATH=/opt/ros/humble  (usa a libcartographer do ROS)
+find_package(cartographer REQUIRED)
+add_executable(carto_offline carto_offline.cc)
+target_link_libraries(carto_offline cartographer)

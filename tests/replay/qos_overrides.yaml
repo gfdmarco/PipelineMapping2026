@@ -1,0 +1,8 @@
+# Usado por: ros2 bag play --qos-profile-overrides-path
+# /tf_static reproduzido como "latched" (transient_local + reliable), para que
+# nos que subam depois do inicio do bag (ex.: RViz) recebam base_link->lidar_link.
+/tf_static:
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local

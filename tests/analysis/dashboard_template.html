@@ -1,0 +1,487 @@
+<title>Telemetria do Mapeamento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: tela de cronometragem de pit wall -- faixa de veredito no topo,
+   grade de graficos por volta, explorador de uma corrida, tabela de corridas. */
+:root {
+  --bg: #f4f6f8; --surface: #fcfdfd; --ink: #0e1419; --ink-2: #4a5560; --muted: #85909a;
+  --grid: #e1e6ea; --axis: #c2cad1; --line: rgba(14,20,25,.10);
+  --s-lc: #2a78d6; --s-none: #eb6834; --s-ideal: #1baf7a; --s-other: #6250d6;
+  --cone-b: #2a5fd6; --cone-y: #e0a800; --cone-o: #eb6834;
+  --good: #0ca30c; --warn: #fab219; --crit: #d03b3b; --good-ink: #0a6b0a; --crit-ink: #a72a2a;
+  --f-disp: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c1014; --surface: #151b20; --ink: #eef1f3; --ink-2: #b9c2ca; --muted: #85909a;
+  --grid: #232b32; --axis: #36414a; --line: rgba(255,255,255,.10);
+  --s-lc: #3987e5; --s-none: #d95926; --s-ideal: #199e70; --s-other: #9085e9;
+  --cone-b: #5b8ef0; --cone-y: #e8b62a; --cone-o: #e2733f; --good-ink: #3cc63c; --crit-ink: #ec7272;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0c1014; --surface: #151b20; --ink: #eef1f3; --ink-2: #b9c2ca; --muted: #85909a;
+  --grid: #232b32; --axis: #36414a; --line: rgba(255,255,255,.10);
+  --s-lc: #3987e5; --s-none: #d95926; --s-ideal: #199e70; --s-other: #9085e9;
+  --cone-b: #5b8ef0; --cone-y: #e8b62a; --cone-o: #e2733f; --good-ink: #3cc63c; --crit-ink: #ec7272;
+  color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); margin: 0 }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 64px; display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--f-disp); text-wrap: balance; margin: 0; letter-spacing: .01em }
+h1 { font-size: 34px; font-weight: 700; line-height: 1.1 }
+h2 { font-size: 22px; font-weight: 600 }
+h3 { font-size: 16px; font-weight: 600 }
+.eyebrow { font: 600 12px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.lede { color: var(--ink-2); max-width: 75ch; margin: 6px 0 0 }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+header { display: grid; gap: 10px }
+.modes { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 4px }
+.mode-key { display: flex; gap: 8px; align-items: baseline; color: var(--ink-2); font-size: 14px; max-width: 46ch }
+.mode-key b { color: var(--ink); font-weight: 600 }
+.sw { width: 14px; height: 3px; border-radius: 2px; flex: none; transform: translateY(-3px) }
+section { display: grid; gap: 14px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0 }
+/* veredito */
+.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px }
+.vcol { display: grid; gap: 10px; align-content: start }
+.vcol > h3 { display: flex; gap: 8px; align-items: center }
+.pill { font: 600 11px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; border: 1px solid currentColor }
+.pill.ok { color: var(--good-ink) } .pill.bad { color: var(--crit-ink) } .pill.todo { color: var(--ink-2) }
+.item { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 3px }
+.item b { font-weight: 600 }
+.item p { margin: 0; color: var(--ink-2); font-size: 14px }
+.item .ev { font: 12px var(--f-mono); color: var(--muted) }
+/* kpis */
+.kpis { overflow-x: auto }
+table { border-collapse: collapse; width: 100% }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap }
+#kpi th { white-space: normal; vertical-align: bottom }
+th { font: 600 12px var(--f-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+td.r, th.r { text-align: right }
+td .sw { display: inline-block; margin-right: 8px }
+.big { font: 600 20px var(--f-disp) }
+.sub { color: var(--muted); font-size: 12px; font-family: var(--f-mono) }
+/* graficos */
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.chart h3 { margin-bottom: 2px }
+.chart .cap { color: var(--ink-2); font-size: 13px; margin: 0 0 8px }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-top: 6px }
+.legend span { display: inline-flex; gap: 6px; align-items: center }
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+       padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.14); z-index: 9; min-width: 140px }
+.tip .h { font: 600 12px var(--f-mono); color: var(--muted); margin-bottom: 4px }
+.tip .row { display: flex; gap: 8px; align-items: center }
+.tip .row b { font-family: var(--f-mono); font-variant-numeric: tabular-nums; min-width: 60px }
+.tip .row span:last-child { color: var(--ink-2) }
+/* explorador */
+.explorer { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chip { font: 500 13px var(--f-body); padding: 5px 12px; border-radius: 99px; border: 1px solid var(--axis); background: transparent; color: var(--ink); cursor: pointer }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink) }
+.chip:focus-visible, button:focus-visible { outline: 2px solid var(--s-lc); outline-offset: 2px }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 16px; margin: 0 }
+.facts dt { font: 600 11px var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted) }
+.facts dd { margin: 0; font: 600 17px var(--f-disp) }
+.tbl-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto }
+.tbl-wrap thead th { position: sticky; top: 0; background: var(--surface) }
+.res { font: 600 11px var(--f-mono); text-transform: uppercase; letter-spacing: .05em }
+.res.completed { color: var(--good-ink) } .res.off_track, .res.stuck { color: var(--crit-ink) }
+.limits { color: var(--ink-2); font-size: 14px; margin: 0; padding-left: 18px; display: grid; gap: 6px; max-width: 95ch }
+footer { color: var(--muted); font-size: 13px }
+@media (max-width: 900px) { .verdict, .charts, .explorer { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: no-preference) { .chip { transition: background .12s, color .12s } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow" id="eyebrow">Unicamp E-Racing · Driverless · Mapeamento</div>
+    <h1>Telemetria do Mapeamento</h1>
+    <p class="lede" id="lede"></p>
+    <div class="modes" id="modes"></div>
+  </header>
+
+  <section id="verdict-sec" hidden>
+    <h2>Veredito</h2>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <section>
+    <h2>Resumo por cenário de SLAM</h2>
+    <div class="panel kpis"><table id="kpi"></table></div>
+  </section>
+
+  <section>
+    <h2>Volta a volta</h2>
+    <div class="charts">
+      <div class="panel chart"><h3>Tempo de volta</h3><p class="cap">Mediana entre as corridas que chegaram àquela volta. Volta 1 = EXPLORE; a partir da 2, TRACK com agressividade subindo 0,34 por volta.</p><div id="c-laptime"></div></div>
+      <div class="panel chart"><h3>Erro da pose usada pelo pipeline</h3><p class="cap">Distância média entre a pose do frame <span class="num">map</span> e a pose real, em escala log. Tracejado cinza: odometria pura (deriva).</p><div id="c-err"></div></div>
+      <div class="panel chart"><h3>Cones derrubados por volta</h3><p class="cap">Soma de todas as corridas de cada cenário (DOO, ground truth).</p><div id="c-doo"></div></div>
+      <div class="panel chart" id="cmp-panel" hidden><h3 id="cmp-title">Latência da percepção</h3><p class="cap" id="cmp-cap"></p><div id="c-cmp"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Volta 1 contra voltas 2+</h2>
+    <div class="panel kpis"><table id="sep"></table></div>
+  </section>
+
+  <section id="noise-sec" hidden>
+    <h2>Ruído do sensor contra qualidade do mapa da volta 1</h2>
+    <div class="panel kpis"><table id="noise"></table></div>
+  </section>
+
+  <section>
+    <h2>Explorar uma corrida</h2>
+    <div class="chips" id="ex-chips" role="group" aria-label="Corrida exemplo"></div>
+    <div class="explorer">
+      <div class="panel chart"><h3 id="ex-title">Mapa</h3><p class="cap">Círculos vazados: cones reais. Triângulos: mapa global do CarNode ao fim da volta 1. Linha: trajetória global da última volta.</p><div id="ex-map"></div><div class="legend" id="ex-legend"></div></div>
+      <div class="panel chart" style="display:grid;gap:14px;align-content:start">
+        <div><h3>Velocidade e eventos</h3><p class="cap">Marcas no topo: fechamento de volta, troca para TRACK, loop closure, cone derrubado.</p><div id="ex-time"></div></div>
+        <dl class="facts" id="ex-facts"></dl>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Todas as corridas</h2>
+    <div class="chips" id="tbl-chips" role="group" aria-label="Filtro de cenário"></div>
+    <div class="panel tbl-wrap"><table id="runs"></table></div>
+  </section>
+
+  <section id="fsds-sec" hidden>
+    <h2>Checagens do FSDS</h2>
+    <div class="panel kpis"><table id="fsds"></table></div>
+  </section>
+
+  <section id="limits-sec" hidden>
+    <h2>O que estes números não cobrem</h2>
+    <ul class="limits" id="limits"></ul>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const NAMES = { lc: 'SLAM tipo Cartographer', ideal: 'SLAM ideal', none: 'Sem SLAM', cartographer: 'Cartographer (FSDS)', '?': 'Corridas' };
+const DESC = {
+  lc: 'deriva local reduzida + correção em salto ao rever um trecho (loop closure)',
+  ideal: 'pose map = real ± 5 cm (limite superior)',
+  none: 'map = odometria com deriva (limite inferior)',
+  cartographer: 'corridas reais no FSDS', '?': ''
+};
+const COLOR = m => `var(--s-${{lc:'lc',none:'none',ideal:'ideal'}[m] || 'other'})`;
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, kids = []) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
+  for (const k of [].concat(kids)) e.append(k);
+  return e;
+};
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const f = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? '–' : Number(x).toFixed(d);
+const pct = x => (x === null || x === undefined) ? '–' : (100 * x).toFixed(0) + '%';
+const modes = D.modes;
+
+/* ---------- cabecalho ---------- */
+const laps = D.agg[modes[0]]?.per_lap?.length - 1;
+$('lede').textContent = D.source === 'sim2d'
+  ? `${D.n_runs} corridas de ${laps} voltas no simulador 2D, rodando o mesmo core.py do CarNode: mapa de cones, detector de volta, EXPLORE→TRACK, planner local e global, pure pursuit + PID. Pistas aleatórias, ruído de sensor sorteado por pista, geometria real do Lidar1 do FSDS.`
+  : `${D.n_runs} corrida(s) no FSDS, telemetria do carNode, fsdsBridge e loopMonitor comparada com o ground truth do simulador.`;
+for (const m of modes) $('modes').append(el('div', { class: 'mode-key' }, [
+  el('span', { class: 'sw', style: `background:${COLOR(m)}` }),
+  el('span', {}, [el('b', { text: NAMES[m] || m }), document.createTextNode(DESC[m] ? ' · ' + DESC[m] : '')])]));
+
+/* ---------- veredito ---------- */
+if (D.notes.verdict) {
+  $('verdict-sec').hidden = false;
+  for (const col of D.notes.verdict) {
+    const c = el('div', { class: 'panel vcol' }, [el('h3', {}, [el('span', { class: 'pill ' + col.kind, text: col.tag }), document.createTextNode(col.title)])]);
+    for (const it of col.items) c.append(el('div', { class: 'item' }, [el('b', { text: it.t }), el('p', { text: it.d }), it.e ? el('span', { class: 'ev', text: it.e }) : '']));
+    $('verdict').append(c);
+  }
+}
+if (D.notes.limits) { $('limits-sec').hidden = false; for (const l of D.notes.limits) $('limits').append(el('li', { text: l })); }
+
+/* ---------- kpis ---------- */
+(() => {
+  const t = $('kpi');
+  t.append(el('thead', {}, el('tr', {}, ['Cenário', 'Completaram', 'Troca p/ TRACK', 'Volta 1', 'Melhor mediana 2+', 'DOO / volta', 'Mapa v1: precisão', 'Mapa v1: RMSE', 'Mapa final: RMSE'].map((h, i) => el('th', { class: i ? 'r' : '', text: h })))));
+  const b = el('tbody');
+  for (const m of modes) {
+    const g = D.agg[m];
+    const pl = g.per_lap.filter(p => p.lap_time);
+    const v1 = pl.find(p => p.lap === 1)?.lap_time?.p50;
+    const best = Math.min(...pl.filter(p => p.lap >= 2).map(p => p.lap_time.p50));
+    const doo = g.laps_total ? g.doo_total / g.laps_total : null;
+    b.append(el('tr', {}, [
+      el('td', {}, [el('span', { class: 'sw', style: `background:${COLOR(m)}` }), document.createTextNode(NAMES[m] || m)]),
+      el('td', { class: 'r' }, [el('span', { class: 'big', text: `${g.completed}/${g.n}` }), el('div', { class: 'sub', text: g.off_track ? `${g.off_track} saíram da pista` : 'nenhuma saiu' })]),
+      el('td', { class: 'r num', text: `${g.mode_switch_ok}/${g.n}` }),
+      el('td', { class: 'r num', text: f(v1, 1) + ' s' }),
+      el('td', { class: 'r num', text: Number.isFinite(best) ? f(best, 1) + ' s' : '–' }),
+      el('td', { class: 'r num', text: f(doo, 2) }),
+      el('td', { class: 'r num', text: pct(g.map1_precision?.mean) }),
+      el('td', { class: 'r num', text: f(g.map1_rmse?.mean, 2) + ' m' }),
+      el('td', { class: 'r num', text: f(g.mapL_rmse?.mean, 2) + ' m' })]));
+  }
+  t.append(b);
+})();
+
+/* ---------- tooltip ---------- */
+const tip = $('tip');
+function showTip(ev, head, rows) {
+  tip.replaceChildren(el('div', { class: 'h', text: head }));
+  for (const r of rows) tip.append(el('div', { class: 'row' }, [el('span', { class: 'sw', style: `background:${r.c};width:12px;height:2px;transform:none` }), el('b', { text: r.v }), el('span', { text: r.n })]));
+  tip.hidden = false;
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+
+/* ---------- graficos genericos ---------- */
+function niceMax(v) { if (!(v > 0)) return 1; const p = 10 ** Math.floor(Math.log10(v)); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+function frame(W, H, M, xs, ymax, yfmt, xlab) {
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' });
+  const iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const y = v => M.t + ih - (v / ymax) * ih;
+  for (let i = 0; i <= 4; i++) {
+    const v = ymax * i / 4, yy = y(v);
+    s.append(sv('line', { x1: M.l, x2: W - M.r, y1: yy, y2: yy, stroke: i ? 'var(--grid)' : 'var(--axis)', 'stroke-width': 1 }));
+    const t = sv('text', { x: M.l - 6, y: yy + 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11, 'font-family': 'JetBrains Mono, monospace' }); t.textContent = yfmt(v); s.append(t);
+  }
+  const t = sv('text', { x: W - M.r, y: H - 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 }); t.textContent = xlab; s.append(t);
+  return { s, y, iw, ih };
+}
+
+function lineChart(host, xs, series, { yfmt = v => f(v, 0), unit = '', xlab = 'volta', extra = [], log = false } = {}) {
+  const W = 560, H = 250, M = { l: 44, r: 12, t: 12, b: 34 };
+  const all = series.concat(extra).flatMap(s => s.v).filter(v => v !== null);
+  let s, y, iw;
+  if (log) {
+    const lo = 0.01, hi = 10 ** Math.ceil(Math.log10(Math.max(...all)));
+    s = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }); iw = W - M.l - M.r; const ih = H - M.t - M.b;
+    const L0 = Math.log10(lo), L1 = Math.log10(hi);
+    y = v => M.t + ih - (Math.log10(Math.max(v, lo)) - L0) / (L1 - L0) * ih;
+    for (let e = L0; e <= L1; e++) { const yy = y(10 ** e);
+      s.append(sv('line', { x1: M.l, x2: W - M.r, y1: yy, y2: yy, stroke: e === L0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+      const t = sv('text', { x: M.l - 6, y: yy + 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11, 'font-family': 'JetBrains Mono, monospace' }); t.textContent = (10 ** e).toString().replace('.', ','); s.append(t); }
+    const t = sv('text', { x: W - M.r, y: H - 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 }); t.textContent = xlab; s.append(t);
+  } else {
+    const ymax = niceMax(Math.max(...all) * 1.05);
+    ({ s, y, iw } = frame(W, H, M, xs, ymax, yfmt, xlab));
+  }
+  const x = i => M.l + (xs.length === 1 ? iw / 2 : iw * i / (xs.length - 1));
+  xs.forEach((v, i) => { const t = sv('text', { x: x(i), y: H - 18, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11, 'font-family': 'JetBrains Mono, monospace' }); t.textContent = v; s.append(t); });
+  for (const se of extra.concat(series)) {
+    let d = ''; se.v.forEach((v, i) => { if (v === null) return; d += (d ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); });
+    s.append(sv('path', { d, fill: 'none', stroke: se.c, 'stroke-width': 2, 'stroke-dasharray': se.dash || '', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const li = se.v.map((v, i) => v === null ? -1 : i).filter(i => i >= 0).pop();
+    if (li >= 0 && !se.dash) s.append(sv('circle', { cx: x(li), cy: y(se.v[li]), r: 4, fill: se.c, stroke: 'var(--surface)', 'stroke-width': 2 }));
+  }
+  const cross = sv('line', { y1: M.t, y2: H - M.b, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' }); s.append(cross);
+  const hit = sv('rect', { x: M.l, y: M.t, width: iw, height: H - M.t - M.b, fill: 'transparent' }); s.append(hit);
+  hit.addEventListener('pointermove', ev => {
+    const r = s.getBoundingClientRect(); const px = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(xs.length - 1, Math.round((px - M.l) / iw * (xs.length - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    showTip(ev, `${xlab} ${xs[i]}`, series.concat(extra).map(se => ({ c: se.c, v: se.v[i] === null ? '–' : yfmt(se.v[i]) + unit, n: se.n })));
+  });
+  hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  host.append(s);
+  const lg = el('div', { class: 'legend' });
+  for (const se of series.concat(extra)) lg.append(el('span', {}, [el('span', { class: 'sw', style: `background:${se.c};transform:none${se.dash ? ';opacity:.7' : ''}` }), document.createTextNode(se.n)]));
+  host.append(lg);
+}
+
+function barChart(host, xs, series, { yfmt = v => f(v, 0), xlab = 'volta' } = {}) {
+  const W = 560, H = 250, M = { l: 44, r: 12, t: 12, b: 34 };
+  const ymax = niceMax(Math.max(1, ...series.flatMap(s => s.v)) * 1.05);
+  const { s, y, iw } = frame(W, H, M, xs, ymax, yfmt, xlab);
+  const gw = iw / xs.length, bw = Math.max(3, (gw - 6) / series.length - 2);
+  xs.forEach((lab, i) => {
+    const t = sv('text', { x: M.l + gw * (i + .5), y: H - 18, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11, 'font-family': 'JetBrains Mono, monospace' }); t.textContent = lab; s.append(t);
+    series.forEach((se, k) => {
+      const v = se.v[i] || 0, h = Math.max(v > 0 ? 1.5 : 0, y(0) - y(v));
+      const bx = M.l + gw * i + 3 + k * (bw + 2);
+      const r = sv('rect', { x: bx, y: y(0) - h, width: bw, height: h, fill: se.c, rx: Math.min(2, bw / 2) });
+      s.append(r);
+      const hit = sv('rect', { x: bx - 1, y: M.t, width: bw + 2, height: y(0) - M.t, fill: 'transparent', tabindex: 0 });
+      const show = ev => { r.setAttribute('opacity', .75); showTip(ev, `${xlab} ${lab}`, [{ c: se.c, v: yfmt(v), n: se.n }]); };
+      hit.addEventListener('pointermove', show); hit.addEventListener('focus', e => show({ clientX: e.target.getBoundingClientRect().left, clientY: e.target.getBoundingClientRect().top }));
+      hit.addEventListener('pointerleave', () => { r.removeAttribute('opacity'); hideTip(); }); hit.addEventListener('blur', () => { r.removeAttribute('opacity'); hideTip(); });
+      s.append(hit);
+    });
+  });
+  host.append(s);
+  const lg = el('div', { class: 'legend' });
+  for (const se of series) lg.append(el('span', {}, [el('span', { class: 'sw', style: `background:${se.c};height:10px;width:10px;transform:none` }), document.createTextNode(se.n)]));
+  host.append(lg);
+}
+
+/* ---------- volta a volta ---------- */
+(() => {
+  const L = Math.max(...modes.map(m => D.agg[m].per_lap.length));
+  const xs = Array.from({ length: Math.min(L, 12) }, (_, i) => i + 1);
+  const get = (m, fn) => xs.map(l => { const p = D.agg[m].per_lap.find(q => q.lap === l); return p ? fn(p) : null; });
+  lineChart($('c-laptime'), xs, modes.map(m => ({ n: NAMES[m] || m, c: COLOR(m), v: get(m, p => p.lap_time?.p50 ?? null) })), { yfmt: v => f(v, 0), unit: ' s' });
+  const odo = xs.map(l => { const v = modes.map(m => D.agg[m].per_lap.find(q => q.lap === l)?.err_odom?.mean).filter(v => v != null); return v.length ? v.reduce((a, b) => a + b) / v.length : null; });
+  lineChart($('c-err'), xs, modes.map(m => ({ n: NAMES[m] || m, c: COLOR(m), v: get(m, p => p.err_map?.mean ?? null) })),
+    { yfmt: v => f(v, v < 1 ? 2 : 1), unit: ' m', log: true, extra: [{ n: 'odometria', c: 'var(--muted)', dash: '5 4', v: odo }] });
+  barChart($('c-doo'), xs, modes.map(m => ({ n: NAMES[m] || m, c: COLOR(m), v: get(m, p => p.doo) })), { yfmt: v => f(v, 0) });
+  if (D.compare && Object.keys(D.compare.modes).length) {
+    $('cmp-panel').hidden = false;
+    const cm = Object.keys(D.compare.modes);
+    $('cmp-cap').textContent = `RMSE do mapa de cones (m), mesmas ${D.compare.modes[cm[0]].n} pistas por cenário. Com stamp: o mapa usa a pose no instante da captura dos cones. ${D.compare.label}: usa a pose atual (100 ms depois).`;
+    const SH = { ideal: 'ideal', lc: 'lc', none: 'sem' };
+    barChart($('c-cmp'), cm.flatMap(m => [(SH[m] || m) + ' v1', (SH[m] || m) + ' fim']), [
+      { n: 'com stamp (atual)', c: 'var(--s-lc)', v: cm.flatMap(m => [D.compare.modes[m].a_map1, D.compare.modes[m].a_mapL]) },
+      { n: D.compare.label, c: 'var(--s-none)', v: cm.flatMap(m => [D.compare.modes[m].b_map1, D.compare.modes[m].b_mapL]) }],
+      { yfmt: v => f(v, 2), xlab: '' });
+  }
+})();
+
+/* ---------- volta 1 x 2+ ---------- */
+(() => {
+  const rows = [['Tempo de volta (s)', 'lap_time', 1], ['Velocidade média (m/s)', 'v_mean', 2], ['Velocidade máxima (m/s)', 'v_max', 1],
+    ['Afastamento máx. do centro (m)', 'off_max', 2], ['Cones derrubados por volta', 'doo', 2], ['Cones por frame', 'cones_per_frame', 1],
+    ['Frames sem rota', 'no_path_frac', -1], ['Variação do esterço por frame', 'steer_rate', 3], ['Erro da pose map (m)', 'err_map_mean', 2],
+    ['Frames na rota global', 'frac_global', -1]];
+  const t = $('sep');
+  const hr = el('tr', {}, [el('th', { text: 'Métrica' })]);
+  for (const m of modes) { hr.append(el('th', { class: 'r', text: (NAMES[m] || m) + ' · v1' })); hr.append(el('th', { class: 'r', text: 'v2+' })); }
+  t.append(el('thead', {}, hr));
+  const b = el('tbody');
+  for (const [lab, k, d] of rows) {
+    const tr = el('tr', {}, [el('td', { text: lab })]);
+    for (const m of modes) { const s = D.lap_sep[m][k]; tr.append(el('td', { class: 'r num', text: d < 0 ? pct(s.v1) : f(s.v1, d) })); tr.append(el('td', { class: 'r num', text: d < 0 ? pct(s.v2p) : f(s.v2p, d) })); }
+    b.append(tr);
+  }
+  t.append(b);
+})();
+
+/* ---------- ruido ---------- */
+if (D.noise.length) {
+  $('noise-sec').hidden = false;
+  const t = $('noise');
+  t.append(el('thead', {}, el('tr', {}, ['Cenário', 'Ruído', 'Corridas', 'Completaram', 'RMSE mapa v1', 'Precisão', 'Fantasmas', 'DOO / corrida'].map((h, i) => el('th', { class: i > 1 ? 'r' : '', text: h })))));
+  const b = el('tbody');
+  for (const r of D.noise) b.append(el('tr', {}, [el('td', {}, [el('span', { class: 'sw', style: `background:${COLOR(r.mode)}` }), document.createTextNode(NAMES[r.mode] || r.mode)]),
+    el('td', { text: r.bin }), el('td', { class: 'r num', text: r.n }), el('td', { class: 'r num', text: `${r.completed}/${r.n}` }), el('td', { class: 'r num', text: f(r.rmse, 2) + ' m' }),
+    el('td', { class: 'r num', text: pct(r.precision) }), el('td', { class: 'r num', text: f(r.ghosts, 1) }), el('td', { class: 'r num', text: f(r.doo, 1) })]));
+  t.append(b);
+}
+
+/* ---------- explorador ---------- */
+const exKeys = Object.keys(D.examples);
+const exLabel = k => k.startsWith('tipico_') ? 'Típica · ' + (NAMES[k.slice(7)] || k.slice(7)) : 'Pior corrida';
+let exSel = exKeys[0];
+function renderExample() {
+  const E = D.examples[exSel]; if (!E) return;
+  $('ex-title').textContent = 'Mapa · ' + E.run;
+  const host = $('ex-map'); host.replaceChildren();
+  const pts = [].concat(E.gt_cones || [], (E.map_lap1 || []).map(c => [c[0], c[1]]), (E.traj_last || []), (E.gt || []).filter(Boolean));
+  if (!pts.length) { host.textContent = 'Sem dados de mapa.'; return; }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs) - 3, x1 = Math.max(...xs) + 3, y0 = Math.min(...ys) - 3, y1 = Math.max(...ys) + 3;
+  const W = 600, H = Math.max(260, Math.min(620, W * (y1 - y0) / (x1 - x0)));
+  const sc = Math.min(W / (x1 - x0), H / (y1 - y0));
+  const X = v => (v - x0) * sc + (W - (x1 - x0) * sc) / 2, Y = v => H - ((v - y0) * sc + (H - (y1 - y0) * sc) / 2);
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Mapa de cones e trajetória' });
+  const ccol = c => c === 0 ? 'var(--cone-b)' : c === 1 ? 'var(--cone-y)' : 'var(--cone-o)';
+  const path = (P, attrs) => { if (!P || !P.length) return; let d = ''; P.forEach((p, i) => { if (p) d += (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }); s.append(sv('path', Object.assign({ d, fill: 'none' }, attrs))); };
+  if (E.traj_last) path(E.traj_last.concat([E.traj_last[0]]), { stroke: 'var(--s-other)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+  path(E.od, { stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: .5 });
+  for (const c of (E.gt_cones || [])) s.append(sv('circle', { cx: X(c[0]), cy: Y(c[1]), r: 4, fill: 'none', stroke: ccol(c[2]), 'stroke-width': 1.3 }));
+  for (const c of (E.map_lap1 || [])) { if (c[3] < 3) continue; const cx = X(c[0]), cy = Y(c[1]); s.append(sv('path', { d: `M${cx},${cy - 3.6}L${cx + 3.2},${cy + 2.4}L${cx - 3.2},${cy + 2.4}Z`, fill: ccol(c[2]) })); }
+  const st = (E.gt || []).find(Boolean); if (st) s.append(sv('circle', { cx: X(st[0]), cy: Y(st[1]), r: 5, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }));
+  host.append(s);
+  $('ex-legend').replaceChildren(
+    el('span', {}, [el('span', { class: 'sw', style: 'background:var(--s-other);transform:none' }), document.createTextNode('trajetória global (última)')]),
+    el('span', {}, [el('span', { class: 'sw', style: 'background:var(--muted);transform:none' }), document.createTextNode('odometria (deriva)')]),
+    el('span', { text: '○ real  ▲ mapa v1  ● largada' }));
+
+  /* linha do tempo */
+  const th = $('ex-time'); th.replaceChildren();
+  const T = E.t.filter((_, i) => E.v[i] != null), V = E.v.filter(v => v != null);
+  if (T.length) {
+    const W2 = 520, H2 = 190, M = { l: 40, r: 10, t: 22, b: 26 };
+    const tmax = Math.max(...T), vmax = niceMax(Math.max(...V) * 1.05);
+    const { s: s2, y } = frame(W2, H2, M, [], vmax, v => f(v, 0), 'tempo (s)');
+    const xx = t => M.l + (W2 - M.l - M.r) * t / tmax;
+    let d = ''; T.forEach((t, i) => d += (i ? 'L' : 'M') + xx(t).toFixed(1) + ',' + y(V[i]).toFixed(1));
+    s2.append(sv('path', { d, fill: 'none', stroke: COLOR(exSel.replace('tipico_', '')), 'stroke-width': 1.6 }));
+    const mk = (arr, col, row, shape) => (arr || []).forEach(t => { const cx = xx(t), cy = 6 + row * 6; s2.append(shape === 'tick' ? sv('line', { x1: cx, x2: cx, y1: cy - 3, y2: cy + 3, stroke: col, 'stroke-width': 1.5 }) : sv('circle', { cx, cy, r: 2.6, fill: col })); });
+    mk(E.loop_closure, 'var(--s-lc)', 0, 'tick');
+    mk(E.lap_closed, 'var(--ink)', 1, 'dot');
+    mk(E.mode_switch, 'var(--s-ideal)', 1, 'dot');
+    mk(E.cone_hit, 'var(--crit)', 2, 'dot');
+    [0, .25, .5, .75, 1].forEach(q => { const t = sv('text', { x: xx(q * tmax), y: H2 - 10, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10, 'font-family': 'JetBrains Mono, monospace' }); t.textContent = f(q * tmax, 0); s2.append(t); });
+    const hit = sv('rect', { x: M.l, y: M.t, width: W2 - M.l - M.r, height: H2 - M.t - M.b, fill: 'transparent' }); s2.append(hit);
+    hit.addEventListener('pointermove', ev => { const r = s2.getBoundingClientRect(); const t = ((ev.clientX - r.left) * W2 / r.width - M.l) / (W2 - M.l - M.r) * tmax;
+      let i = 0; while (i < T.length - 1 && T[i] < t) i++; showTip(ev, `t = ${f(T[i], 1)} s · volta ${E.lap[i] ?? '–'}`, [{ c: COLOR(exSel.replace('tipico_', '')), v: f(V[i], 1) + ' m/s', n: 'velocidade' }]); });
+    hit.addEventListener('pointerleave', hideTip);
+    th.append(s2);
+    th.append(el('div', { class: 'legend' }, [
+      el('span', {}, [el('span', { class: 'sw', style: 'background:var(--s-lc);width:2px;height:8px;transform:none' }), document.createTextNode('loop closure')]),
+      el('span', {}, [el('span', { class: 'sw', style: 'background:var(--ink);width:6px;height:6px;border-radius:3px;transform:none' }), document.createTextNode('volta fechada')]),
+      el('span', {}, [el('span', { class: 'sw', style: 'background:var(--s-ideal);width:6px;height:6px;border-radius:3px;transform:none' }), document.createTextNode('troca p/ TRACK')]),
+      el('span', {}, [el('span', { class: 'sw', style: 'background:var(--crit);width:6px;height:6px;border-radius:3px;transform:none' }), document.createTextNode('cone derrubado')])]));
+  }
+  const R = D.table.find(r => r.run === E.run) || {};
+  const facts = [['Resultado', ({ completed: 'completou', off_track: 'saiu da pista', stuck: 'parou' })[R.result] || R.result], ['Voltas reais / detectadas', `${R.laps} / ${R.det}`],
+    ['Volta 1', f(R.t1, 1) + ' s'], ['Melhor volta', f(R.best, 1) + ' s'], ['Cones derrubados', R.doo], ['RMSE mapa v1', f(R.rmse1, 2) + ' m'],
+    ['Precisão mapa v1', pct(R.p1)], ['Loop closures', R.lc ?? '–'], ['Ruído do sensor', f(R.noise, 2)]];
+  $('ex-facts').replaceChildren(...facts.flatMap(([k, v]) => [el('div', {}, [el('dt', { text: k }), el('dd', { class: 'num', text: String(v ?? '–') })])]));
+}
+for (const k of exKeys) {
+  const b = el('button', { class: 'chip', 'aria-pressed': String(k === exSel), text: exLabel(k), type: 'button', id: 'ex-' + k });
+  b.addEventListener('click', () => { exSel = k; document.querySelectorAll('#ex-chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); renderExample(); });
+  $('ex-chips').append(b);
+}
+renderExample();
+
+/* ---------- tabela ---------- */
+let tblMode = 'todos';
+function renderTable() {
+  const t = $('runs'); t.replaceChildren();
+  const cols = [['Corrida', 'run'], ['Cenário', 'slam'], ['Ruído', 'noise', 2], ['Resultado', 'result'], ['Voltas', 'laps', 0], ['Detectadas', 'det', 0], ['DOO', 'doo', 0],
+    ['Tentativas TRACK', 'switch', 0], ['Fallbacks', 'fb', 0], ['Loop closures', 'lc', 0], ['Precisão v1', 'p1', -1], ['RMSE v1 (m)', 'rmse1', 2], ['RMSE fim (m)', 'rmseL', 2], ['Volta 1 (s)', 't1', 1], ['Melhor (s)', 'best', 1]];
+  t.append(el('thead', {}, el('tr', {}, cols.map(([h], i) => el('th', { class: i > 3 || i === 2 ? 'r' : '', text: h })))));
+  const b = el('tbody');
+  for (const r of D.table.filter(r => tblMode === 'todos' || r.slam === tblMode)) {
+    b.append(el('tr', {}, cols.map(([, k, d], i) => {
+      if (k === 'result') return el('td', {}, el('span', { class: 'res ' + r.result, text: ({ completed: 'completou', off_track: 'saiu', stuck: 'parou' })[r.result] || r.result }));
+      if (k === 'slam') return el('td', {}, [el('span', { class: 'sw', style: `background:${COLOR(r.slam)}` }), document.createTextNode(NAMES[r.slam] || r.slam)]);
+      const v = r[k];
+      return el('td', { class: (i > 3 || i === 2 ? 'r ' : '') + (d !== undefined ? 'num' : ''), text: d === undefined ? v : d < 0 ? pct(v) : f(v, d) });
+    })));
+  }
+  t.append(b);
+}
+for (const m of ['todos', ...modes]) {
+  const b = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(m === tblMode), text: m === 'todos' ? 'Todos' : NAMES[m] || m, id: 'tbl-' + m });
+  b.addEventListener('click', () => { tblMode = m; document.querySelectorAll('#tbl-chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); renderTable(); });
+  $('tbl-chips').append(b);
+}
+renderTable();
+
+/* ---------- FSDS ---------- */
+if (D.fsds_checks.length) {
+  $('fsds-sec').hidden = false;
+  const t = $('fsds');
+  t.append(el('thead', {}, el('tr', {}, ['Corrida', 'LiDAR na faixa do Cartographer', 'IMU acc z', 'TF map presente', 'Cor invertida?'].map(h => el('th', { text: h })))));
+  const b = el('tbody');
+  for (const c of D.fsds_checks) b.append(el('tr', {}, [el('td', { text: c.run }), el('td', { class: 'num', text: c.lidar_check ? pct(c.lidar_check.frac_cone_band) : '–' }),
+    el('td', { class: 'num', text: c.imu_check ? f(c.imu_check.acc_z_mean, 2) : '–' }), el('td', { class: 'num', text: pct(c.slam_has_map_tf_frac) }), el('td', { text: c.color_map_suspect ? 'sim' : 'não' })]));
+  t.append(b);
+}
+$('foot').textContent = D.notes.footer || 'Gerado por Tests/analysis/make_dashboard.py a partir da telemetria JSONL.';
+</script>
