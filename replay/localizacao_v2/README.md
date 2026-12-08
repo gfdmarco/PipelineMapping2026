@@ -145,6 +145,13 @@ Teste com mock (sem FSDS, `ROS_DOMAIN_ID` isolado, 07/12), passou nos 4 cenário
 
 O caminho do replay (parâmetros padrão) também foi conferido.
 
+**Pendência (resolver antes de outra pista ou do carro real), 08/12:** o reproject forçado do CarNode (`replay/duplicados/carnode_reproject.patch`) dispara `REPROJECT_AFTER_FREEZE_S` = 10 s depois do congelamento do mapa. Esse prazo foi escolhido para cobrir a troca e a otimização final do finish.
+- O prazo conta do congelamento (lap 3 do CarNode), mas a troca espera uma reta.
+- Nos runs ao vivo de 07/12 (222014 e 224554), a troca veio 0,7–1,0 s depois do congelamento. Depois da troca, os nós da trajetória 0 andaram no máximo 0,05–0,15 m.
+- Numa pista sem reta logo depois da largada, ou com `troca_max_s` grande, a troca pode passar de 10 s. Aí o reproject forçado roda antes do `finish_trajectory`, e a otimização final do finish só chega ao mapa se mover algum nó mais de 0,3 m.
+- **Como conferir:** compare o `t` do `map_reprojected` com `motivo=pos_congelamento` (`carNode.jsonl`) com o `finish_ok` do `eventos_v2.jsonl`.
+- **Saídas possíveis:** garantir que o prazo seja maior que a espera da reta somada ao `troca_max_s`; ou fazer o CarNode pedir o reproject quando a trajetória 0 parar de crescer.
+
 ## Fora do escopo
 - Segurar o último `map->odom` durante o buraco do modo (a) ao vivo.
 - Watchdog da idade da TF `map` no próprio CarNode: no carro real, ele substitui o vigia do `run.sh`.
