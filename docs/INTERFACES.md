@@ -88,6 +88,7 @@ nome de tópico tem que ser feita junto com a Percepção.
 
 ## Pendente
 
+- O `frame_id` do contrato é `zed_link` (08/12). Pendente: a Percepção passar a publicar com esse nome; hoje ela acha que sai `laser_link`.
 - **Medida da TF estática `base_link → zed_link`** no carro (posição da lente esquerda da
   ZED) e sua inclusão no launch do carro: 2027.
 
