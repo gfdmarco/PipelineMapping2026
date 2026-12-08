@@ -1,0 +1,119 @@
+# tests/: como rodar, reproduzir e analisar
+
+Todos os comandos partem desta pasta (`tests/`). Os scripts acham a raiz do projeto sozinhos (`.mapping_root` ou `MAPPING_ROOT`) e o `mapping_engine` em `../mapping_engine` (ou em `MAPPING_ENGINE_DIR`). Eles carregam o ROS 2 Humble se ele ainda não estiver carregado.
+
+## Antes de rodar no FSDS
+
+1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionDayMap1).
+2. **Espere a pista carregar** e o carro aparecer. Se o `rodar_simulacao.sh` subir antes disso, a ponte não conecta e aparecem `ECONNREFUSED` e `Retry connection over the limit`.
+
+## `rodar_simulacao.sh`: run ao vivo
+
+```bash
+./rodar_simulacao.sh [opções]
+```
+
+Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link→imu_link`, a ponte com o FSDS (`src/simulacao/main.py`), a INS simulada (`sbg_mock.py`), espera a INS alinhar (até 60 s), sobe `odom2d`, `cloud_leveler`, o Cartographer, o `ros2 bag record`, o `loop_monitor`, o `viz_node`, o CarNode e o `map_viewer`. Antes de começar, ele encerra os processos que sobraram de um run anterior.
+
+| Opção | O que faz |
+|---|---|
+| (nenhuma) | pipeline completo, com o CarNode dirigindo |
+| `--no-car` | sem CarNode: o carro fica parado ou você dirige pelo teclado |
+| `--no-viewer` | sem o `map_viewer` (matplotlib), para runs longos. Encerra com Ctrl+C |
+| `--no-bag` | não grava o rosbag (a gravação ocupa ~0,5 MB/s) |
+| `--localizacao` | A10 v2: mapeia as voltas 1 a 3 e troca sozinho para localização pura (modo b, `fsds_cartographer_janela25.lua`). Detalhes em `src/slam/localizacao/README.md` |
+| `INS_ERROR=ins` | padrão: erros do SBG Ellipse2-D |
+| `INS_ERROR=drift` | o modelo de deriva antigo, para comparar com runs até 22/10 |
+| `INS_ERROR=gt` | INS perfeita, para depuração |
+
+`ODOM_MODE` ainda é aceito no lugar de `INS_ERROR`. Exemplo: `INS_ERROR=gt ./rodar_simulacao.sh --no-bag`.
+
+**Saída:** `../runs/<data_hora>/`, com os `.jsonl` (`carNode`, `fsdsBridge`, `sbgMock`, `loopMonitor`), os `.log` de cada nó, a cópia do `.lua` e do `sbg_mock.yaml` usados e o bag em `bag/`. O caminho do run atual fica em `../runs/CURRENT`. O que cada arquivo tem está no fim do [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
+
+### Encerrar
+
+Feche a janela do **map_viewer**, espere o terminal mostrar `Logs em ...` e só depois feche o FSDS.
+
+Evite o Ctrl+C: o Cartographer e a troca recebem o sinal direto e, com `--localizacao`, a consulta final da trajetória 0 se perde (pendência registrada no `docs/BASELINE.md`, 07/12). Com `--no-viewer`, o Ctrl+C é o único jeito de encerrar.
+
+### Diagnóstico de 30 s
+
+Antes de um teste de voltas, com o FSDS aberto:
+
+```bash
+./rodar_simulacao.sh --no-car          # terminal 1
+python3 monitores/diag_check.py        # terminal 2
+```
+
+Todos os itens precisam dar PASS. A tabela do que fazer em cada FAIL está no [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
+
+## Replay: reproduzir um run sem o FSDS
+
+O bag de um run é tocado de novo pelo mesmo Cartographer. Os bags de referência precisam estar em `../runs/` (o padrão é `../runs/20261107_145701/bag`).
+
+```bash
+./rodar_replay.sh [--rate R] [--no-viz] [pasta_do_bag]
+```
+
+| Opção | O que faz |
+|---|---|
+| `--rate R` | toca o bag R vezes mais rápido (padrão 1.0) |
+| `--no-viz` | sem `viz_node.py` |
+| `pasta_do_bag` | outro bag no lugar do padrão |
+
+Abra o RViz **antes** (`rviz2 -d replay/fsds_replay.rviz --ros-args -p use_sim_time:=true`). O passo a passo está em [`replay/README.md`](replay/README.md). A saída vai para `../runs/replay_<run>_<data_hora>/`.
+
+```bash
+./rodar_replay_localizacao.sh --modo a|b [--lua arquivo.lua] [pasta_do_bag]
+```
+
+Mapeia e troca para localização pura numa execução só, com o bag tocando do início ao fim. `--modo b` é o que vale desde 07/12. `--lua` troca o `.lua` de mapeamento (caminho absoluto ou relativo a `src/slam/config`) e só vale no modo b. `--help` mostra o cabeçalho do script.
+
+Alguns ajustes dependem do relógio de parede. O replay da memória de cones, por exemplo, exige `--rate 1` (ver `docs/registros/memoria_cones.md`).
+
+## Análise
+
+| Comando | O que faz |
+|---|---|
+| `python3 analysis/analyze_runs.py <run> [-o saida]` | métricas de um run (ou de uma pasta com vários): voltas, mapa, pose, cones derrubados. Gera `summary.json` e `runs.csv` |
+| `python3 analysis/make_dashboard.py <saida>/summary.json -o <saida>/dashboard.html` | dashboard HTML. Também aceita `--compare` e `--notes` |
+| `python3 analysis/relatorio_freios.py <run> [-o arquivo.xlsx]` | planilha de velocidade e frenagens para a divisão de Freios (precisa de `rosbags`, `openpyxl`, `scipy` e `matplotlib`) |
+| `python3 replay/compare_runs.py <run_a> <run_b>` | compara dois runs volta a volta (err_map, saltos, loop closures) |
+| `python3 replay/compare_v2.py <run_v2> <fase_b_v1> <pasta_do_bag>` | mede um replay da A10 v2 contra a Fase B da v1 |
+| `python3 replay/refaz_mapa.py --snapshot N --live <run>` | mede o mapa gravado ao vivo (confirmados, duplicados, RMSE). Também `--check` e `--poses nos\|gt` |
+| `python3 replay/salva_nos.py [pasta_do_run]` | salva os nós da trajetória 0 depois da troca de um replay (usado pelo `refaz_mapa.py`) |
+| `python3 replay/vinculos_v2.py <run_v2> ... [--bag B]` | loop closures aceitos pelo Cartographer num run da v2 |
+| `python3 replay/avalia_rota_bag.py <run> [--mem S] [--json]` | rota local com e sem memória de cones, contra o centro da pista, na volta 1 |
+
+A contagem de cones derrubados por volta do `analyze_runs.py` não usa o referee. Só o total está certo (ver `docs/BASELINE.md`, 07/12).
+
+## Testes sem simulador
+
+```bash
+# Convenções de eixos do pacote
+cd ../src/pipeline/autonomous_vehicle && python3 -m pytest test/test_conventions.py -q
+
+# Testes offline do CarNode (contra o pacote real em src/pipeline)
+source /opt/ros/humble/setup.bash
+python3 unitarios/test_reproject_offline.py
+python3 unitarios/test_build_offline.py
+python3 unitarios/test_memoria_offline.py
+python3 unitarios/test_contrato_offline.py --alvo novo
+```
+
+- **sim2d** (`sim2d/sim2d.py`): roda o mesmo `Mission` do CarNode num mundo 2D simplificado, sem Cartographer. Serve para testar a lógica em massa. `sim2d/sim2d_memoria.py` acrescenta percepção esparsa, com e sem memória de cones. As opções estão na docstring de cada um.
+- **offline** (`offline/`): a biblioteca do Cartographer sem ROS, para testar uma mudança no `.lua` em segundos. Ver [`offline/README.md`](offline/README.md).
+
+## Erros comuns
+
+| Sintoma | Causa e solução |
+|---|---|
+| `ECONNREFUSED` e `Retry connection over the limit` na ponte | O FSDS não estava aberto ou a pista ainda não tinha carregado. Encerre, espere a pista carregar e rode de novo |
+| `ERRO: .../mapping_engine/... nao encontrado` | O `mapping_engine` não está ao lado desta pasta. Clone-o lá ou defina `MAPPING_ENGINE_DIR` |
+| `ERRO: --localizacao precisa de ...` | Falta um arquivo de `src/slam/localizacao` ou de `src/slam/config` |
+| `AVISO: /imu/odometry nao apareceu em 60 s` | A INS simulada não alinhou. Veja `runs/<data_hora>/sbg_mock.log` |
+| `[EV ins_stale]` e o carro freado nos primeiros segundos | Normal: a INS leva 5 s para alinhar (`nav_position_delay_s`) |
+| Duas trajetórias no viewer (a "teia de aranha") | Sobrou um `cartographer_node` de outro run. O script encerra as sobras ao começar. Confira com `pgrep -af cartographer_node` |
+| `ERRO A10: ...` com `--localizacao` | A troca falhou e o script freou o carro. Veja `troca_v2.log` e `eventos_v2.jsonl` no run |
+| `local_memory_s:=0` rejeitado | O Humble não aceita o inteiro: use `local_memory_s:=0.0` |
+| `ERRO: bag nao encontrado em ...` no replay | Copie o run de referência para `../runs/` ou passe a pasta do bag |
