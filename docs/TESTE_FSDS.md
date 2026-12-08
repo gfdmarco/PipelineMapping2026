@@ -6,15 +6,17 @@ que ele não consegue medir: o **Cartographer de verdade**, o **YOLO + LiDAR** e
 
 ## 0. Antes de tudo (uma vez)
 
+Todos os comandos partem da raiz do `mapping_cartographer`. O `cartographer_ros_msgs`
+vem do `apt` (`ros-humble-cartographer-ros`).
+
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/Mapping2026/SLAM/SLAM/install/setup.bash     # cartographer_ros_msgs etc.
-cd ~/Mapping2026/Pipeline/src/autonomous_vehicle
+cd src/pipeline/autonomous_vehicle
 python3 -m pytest test/test_conventions.py -q          # 9 passed
+cd ../../..
 ```
 
-Os originais estão em `*.bak_20261009` ao lado de cada arquivo. O
-`autonomous_vehicle` também tem git, então `git diff` mostra tudo o que mudou.
+O que mudou no código está no `git log` e no `git diff`.
 
 ## INS: SBG Ellipse2-D simulado (desde 23/10)
 
@@ -35,22 +37,23 @@ no mesmo formato do YAML do driver. No carro: `sbg_device` no lugar do mock.
 
 ## 1. Diagnóstico de 30 s (carro parado ou no manual)
 
-Terminal 1 (com o FSDS aberto no mapa):
+Terminal 1 (com o FSDS aberto e a pista **já carregada**; antes disso a ponte dá
+`ECONNREFUSED` e `Retry connection over the limit`):
 ```bash
-cd ~/Mapping2026/Tests/Tests && ./run.sh --no-car
+cd tests && ./rodar_simulacao.sh --no-car
 ```
 Terminal 2:
 ```bash
-python3 ~/Mapping2026/Tests/Tests/diag_check.py
+python3 tests/monitores/diag_check.py
 ```
 Ande devagar com o carro no teclado durante os 30 s. Todos os itens devem dar **PASS**:
 
 | Linha | Se der FAIL |
 |---|---|
-| LiDAR na faixa do Cartographer | conferir a TF do `run.sh` (0.45 / 0.55) e o `min_z`/`max_z` do `.lua` contra o `Lidar1` do settings.json **em uso** |
+| LiDAR na faixa do Cartographer | conferir a TF do `rodar_simulacao.sh` (0.45 / 0.55) e o `min_z`/`max_z` do `.lua` contra o `Lidar1` do settings.json **em uso** |
 | TF map->odom | ver `runs/<data>/cartographer.log` ("Dropped empty horizontal range data" = sem pontos) |
 | `/imu/odometry`, `/imu/data`, `/imu/velocity` ~25+ Hz | `runs/<data>/sbg_mock.log`; a INS só publica odometria depois de 5 s |
-| TF base_link -> imu_link | a estática do `run.sh` não subiu |
+| TF base_link -> imu_link | a estática do `rodar_simulacao.sh` não subiu |
 | IMU acc z ~ +9.8 / giro / acc x, y | convenção ENU/FLU errada no `sbg_mock.py` (no carro: `output.use_enu: true`) |
 | cones detectados vs reais < 0.6 m | > 1 m: eixo ou offset errado (FOV/largura da câmera em `camera_fov_deg`/`image_width`) |
 | cor detectada = real | ~0%: trocar `REFEREE_COLOR_TO_ID` no `main.py` |
@@ -59,11 +62,13 @@ Ande devagar com o carro no teclado durante os 30 s. Todos os itens devem dar **
 
 ## 2. Cinco voltas
 
+Com a pista já carregada no FSDS:
 ```bash
-cd ~/Mapping2026/Tests/Tests && ./run.sh
+cd tests && ./rodar_simulacao.sh
 ```
 O CarNode dirige sozinho. Deixe completar 5 voltas e feche a janela do
-map_viewer (ou dê Ctrl+C), e tudo encerra.
+map_viewer, e tudo encerra. Só depois feche o FSDS. Evite o Ctrl+C: com
+`--localizacao`, ele perde a consulta final da trajetória 0 (ver `tests/README.md`).
 
 **No map_viewer, durante a volta 1 (EXPLORE):**
 - vermelho (SLAM) colado no verde (real), com o cinza tracejado (odom) se afastando aos poucos
@@ -89,14 +94,14 @@ RMSE do mapa da volta 1 entre 0.1 m (SLAM ideal) e 0.4 m (Cartographer com deriv
 ## 3. Depois
 
 ```bash
-cd ~/Mapping2026/Tests/Tests/analysis
-python3 analyze_runs.py ~/Mapping2026/runs/<data_hora>
-python3 make_dashboard.py ~/Mapping2026/runs/<data_hora>/summary.json
-# abre ~/Mapping2026/runs/<data_hora>/dashboard.html no navegador
+cd tests/analysis
+python3 analyze_runs.py ../../runs/<data_hora>
+python3 make_dashboard.py ../../runs/<data_hora>/summary.json
+# abre runs/<data_hora>/dashboard.html no navegador
 ```
 
-Me mande a pasta `~/Mapping2026/runs/<data_hora>` inteira (os `.jsonl` e os
-`.log`) que eu comparo com o lote do simulador.
+Guarde a pasta `runs/<data_hora>` inteira (os `.jsonl` e os `.log`) para comparar
+com o lote do simulador.
 
 ## O que cada arquivo de log tem
 
