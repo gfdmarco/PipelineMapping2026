@@ -387,3 +387,13 @@ Nenhum `traj_build_erro`, `traj_build_sem_reproject` ou `traj_build_descartado`.
 - **Reproject:** o prazo de 10 s do `pos_congelamento` conta do congelamento, mas a troca espera uma reta. Conferir em outra pista (ver o README da `localizacao_v2`).
 - **Deslocamento da trajetória 0:** no 142237, depois da troca, chegou a 0,31–0,35 m (máximo). Nos outros runs de 08/12 foi de 0,03–0,20 m, e em 07/12 de 0,05–0,15 m. Com o mapa congelado, isso não chega ao mapa de cones.
 - **Continuam abertas** (de 07/12): o Ctrl+C perde a consulta final, o aborto deixa ~2,6 s sem pose e falta o watchdog de TF no CarNode.
+
+## Conferência de 08/12 (migração)
+
+Medido no `mapping_cartographer`, com `tests/replay/refaz_mapa.py --snapshot N --live <run>` (só confirmados, ICP em dois passos, pareamento a 1,0 m). Nada acima foi alterado.
+
+- **Pista:** os runs `20261107_145701` e `20261207_224554` são da TrainingMap. O `gt_track` do `fsdsBridge.jsonl` dos dois é idêntico ao do `20261208_142237` (196 cones).
+- **`20261107_145701`, mapa de cones:**
+  - volta 3: mediana de 0,097 m e RMSE de 0,111 m. Essa é a origem do "0,10–0,11 m" da seção "Números";
+  - volta 17 (último `map_snapshot`): RMSE de 0,083 m, 196 de 196 cones, 0 duplicados e 2 confirmados sem par no GT.
+- **`20261207_224554`, volta 17 (último `map_snapshot`):** RMSE de 0,361 m, 196 de 196 cones, 10 duplicados e 1 confirmado sem par no GT. Os duplicados foram corrigidos em 08/12 (`5812828`).
