@@ -120,6 +120,18 @@ if [ $RUN_LOC = 1 ]; then
   done
 fi
 
+# codigo do run (vai para o run_start do CarNode): um run com mudanca nao
+# commitada nao e reproduzivel pelo commit. runs/ esta no .gitignore, entao criar
+# o run nao suja o status. Fora de um repo git: commit "desconhecido" e DIRTY vazio.
+MAPPING_COMMIT=$(git -C "$M" rev-parse --short HEAD 2>/dev/null)
+if [ -n "$MAPPING_COMMIT" ]; then
+  MAPPING_DIRTY=$([ -n "$(git -C "$M" status --porcelain)" ] && echo 1 || echo 0)
+else
+  MAPPING_COMMIT="desconhecido"; MAPPING_DIRTY=""
+fi
+export MAPPING_COMMIT MAPPING_DIRTY
+echo "=== codigo: $MAPPING_COMMIT (alterado: ${MAPPING_DIRTY:-?}) ==="
+
 export MAPPING_RUN_DIR="$M/runs/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$MAPPING_RUN_DIR"
 echo "$MAPPING_RUN_DIR" > "$M/runs/CURRENT"      # outros terminais caem na mesma pasta
