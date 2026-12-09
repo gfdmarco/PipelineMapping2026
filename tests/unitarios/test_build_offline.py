@@ -57,6 +57,7 @@ core = _load('autonomous_vehicle.core', 'core.py')
 cn = _load('autonomous_vehicle.carNode', 'carNode.py')
 from autonomous_vehicle.coneMapper import ConeMapper      # noqa: E402
 from autonomous_vehicle import globalPlanning             # noqa: E402
+from autonomous_vehicle.planner_params import PlannerParams  # noqa: E402
 
 FAILS = []
 
@@ -112,6 +113,7 @@ class Planner:
     """Duble do GlobalPlanner."""
     def __init__(self, node=None):
         self.node = node
+        self.p = PlannerParams()       # o Mission le p.aggressiveness_per_lap no prepare_build
         self.calls = []
         self.lock_free = []
         self.hook = None

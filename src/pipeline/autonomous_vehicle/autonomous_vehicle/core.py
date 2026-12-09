@@ -189,7 +189,7 @@ class ProgressCounter:
 
 class Mission:
     def __init__(self, tele, lap_kwargs=None, freeze_map_in_track=False, freeze_after_laps=0,
-                 defer_track_builds=False, local_memory_s=0.0):
+                 defer_track_builds=False, local_memory_s=0.0, planner_params=None):
         self.tele = tele
         # memoria curta de cones (frame odom) para o planejador LOCAL: os
         # cones vistos nos ultimos local_memory_s entram na rota local
@@ -204,7 +204,8 @@ class Mission:
         self.build_pending = None            # motivo do build adiado ("lapN"/"loop_closure")
         self.build_pending_t = None          # t (relogio do Mission) do pedido
         self.local_planner = pathPlanning.PathPlanner()
-        self.global_planner = globalPlanning.GlobalPlanner()
+        # planner_params (PlannerParams) None = padroes do planner_params.py
+        self.global_planner = globalPlanning.GlobalPlanner(planner_params)
         self.controller = control.VehicleController()
         self.mapper = ConeMapper()
         self.laps = LapDetector(**(lap_kwargs or {}))
@@ -437,8 +438,8 @@ class Mission:
         """Parte barata, com o estado do Mission (quem chama segura o lock)."""
         laps_done = self.lap_count
         # 1a trajetoria com agressividade 0 (linha central, v minima); sobe
-        # AGGRESSIVENESS_PER_LAP a cada volta completada no TRACK
-        aggr = min(1.0, globalPlanning.AGGRESSIVENESS_PER_LAP * max(0, laps_done - 1))
+        # aggressiveness_per_lap a cada volta completada no TRACK
+        aggr = min(1.0, self.global_planner.p.aggressiveness_per_lap * max(0, laps_done - 1))
         # cor geometrica: se o reproject ja calculou o lado com as poses
         # OTIMIZADAS do Cartographer, mantem; senao usa as poses ao vivo (que
         # sao as mesmas com que este mapa foi montado)
