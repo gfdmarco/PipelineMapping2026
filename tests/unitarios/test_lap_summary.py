@@ -64,8 +64,20 @@ def test_cones_no_meio_da_volta():
 
 def test_duas_voltas_entre_leituras():
     ev = _rodar([(0, []), (1, [55.0]), (4, [55.0, 50.0, 48.0])])
-    assert ev == [_ev(1, 55.0, 1, 1), _ev(2, 50.0, 3, 4), _ev(3, 48.0, 0, 4, ambiguo=True)]
+    # as duas voltas da mesma leitura sao ambiguas (a 2a recebeu os cones das duas)
+    assert ev == [_ev(1, 55.0, 1, 1), _ev(2, 50.0, 3, 4, ambiguo=True),
+                  _ev(3, 48.0, 0, 4, ambiguo=True)]
     assert sum(e["doo_lap"] for e in ev) == 4
+
+
+def test_volta_incompleta_no_fim():
+    s = LapSummarizer()
+    ev = []
+    for doo, laps in [(0, []), (2, [55.0]), (3, [55.0, 50.0]), (7, [55.0, 50.0])]:
+        ev += s.update(doo, laps)
+    assert [e["doo_lap"] for e in ev] == [2, 1]
+    assert s.apos_ultima_volta(7) == 4                 # caidos depois da volta 2
+    assert sum(e["doo_lap"] for e in ev) + s.apos_ultima_volta(7) == 7
 
 
 def test_lista_que_nao_cresce():

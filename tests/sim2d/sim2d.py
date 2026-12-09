@@ -34,13 +34,16 @@ Uso: python3 sim2d.py --out runs_sim --runs 120 --laps 12 --jobs 2
      (mesmas pistas), --out diferente.
 
 Por volta, o carNode.jsonl ganha lap_summary (lap, lap_time, doo_lap, doo_total,
-fonte="sim2d"): os MESMOS campos que o bridge do FSDS grava.
+fonte="sim2d"): os MESMOS campos que o bridge do FSDS grava. O run_start grava
+planner (valores efetivos), commit, codigo_alterado e mapa (sim2d_<track_seed>); o
+run_end, o doo final e doo_apos_ultima_volta (cones da volta incompleta).
 """
 import argparse
 import dataclasses
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from multiprocessing import Pool
@@ -467,7 +470,10 @@ def run_one(cfg):
 
     gtl.event("run_end", result=result, gt_laps=gt_laps, t=clock["t"], doo=int(hit.sum()),
               max_off=max_off, n_lc=slam.n_lc, mode=mission.mode, det_laps=mission.lap_count)
-    tele.event("run_end", laps=mission.lap_count, mode=mission.mode)
+    # como o run_end do bridge do FSDS: doo final e os cones da volta incompleta
+    # (sem lap_summary). Soma dos doo_lap + doo_apos_ultima_volta = doo
+    tele.event("run_end", laps=mission.lap_count, mode=mission.mode, result=result,
+               doo=int(hit.sum()), doo_apos_ultima_volta=doo_lap)
     tele.close(); gtl.close()
     return cfg["run_id"], result, gt_laps, mission.lap_count
 
@@ -492,6 +498,19 @@ def _cone_hits(cones, pose):
 
 
 # ============================================================ main
+def _codigo():
+    """(commit, codigo_alterado) do repo, como o rodar_simulacao.sh: um run com
+    mudanca nao commitada nao e reproduzivel pelo commit. Fora do git:
+    ("desconhecido", None)."""
+    def git(*a):
+        return subprocess.run(["git", "-C", ROOT, *a], capture_output=True,
+                              text=True, check=True).stdout.strip()
+    try:
+        return git("rev-parse", "--short", "HEAD"), bool(git("status", "--porcelain"))
+    except (OSError, subprocess.CalledProcessError):
+        return "desconhecido", None
+
+
 def _planner_params(cfg):
     """PlannerParams da corrida (cfg["planner"]: dicionario, vazio = padrao). Valor
     recusado pelo __post_init__ ou chave desconhecida: erro claro com o run_id."""
@@ -555,6 +574,9 @@ def main():
         sys.exit(f"--planner tem que ser um objeto JSON, veio {args.planner!r}")
     os.makedirs(args.out, exist_ok=True)
     cfgs = build_configs(args)
+    commit, alterado = _codigo()          # uma vez: igual para todas as corridas
+    for c in cfgs:                        # vao para o run_start (como no FSDS)
+        c.update(commit=commit, codigo_alterado=alterado, mapa=f"sim2d_{c['track_seed']}")
     try:                                  # falha ANTES do Pool, nao no meio das corridas
         _planner_params(cfgs[0])
     except ValueError as e:

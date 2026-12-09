@@ -198,6 +198,8 @@ class fsdsNode(Node):
         self.tele = Telemetry("fsdsBridge", logger=self.get_logger())
         # cones derrubados e tempo de CADA volta (evento lap_summary), lido do referee
         self.lap_summary = LapSummarizer(fonte="fsds_referee")
+        self.ref_doo = None                 # ultima leitura do referee (para o run_end)
+        self.ref_laps = None
         self.client_reset = fsds.FSDSClient(); self.client_reset.confirmConnection()
         if self.p['reset_on_start']:
             # sem isso, se o carro nao estiver na largada, o frame map nasce
@@ -286,6 +288,7 @@ class fsdsNode(Node):
             # um cone perto da linha de chegada ainda pode cair na volta vizinha
             for ev in self.lap_summary.update(ref.doo_counter, lap_list):
                 self.tele.event("lap_summary", **ev)
+            self.ref_doo, self.ref_laps = int(ref.doo_counter), len(lap_list)
         except Exception as e:
             self.tele.periodic("warn", 5.0, msg=f"referee falhou: {e}")
 
@@ -483,7 +486,12 @@ class fsdsNode(Node):
         self.lidar_publisher.publish(msg)
 
     def destroy_node(self):
-        self.tele.event("run_end", perception_stats=self.perception.stats)
+        # doo final (ultima leitura do referee, ate 0,1 s antes) e os cones da volta
+        # incompleta, que nao tem lap_summary: soma dos doo_lap + doo_apos_ultima_volta = doo
+        apos = (self.lap_summary.apos_ultima_volta(self.ref_doo)
+                if self.ref_doo is not None else None)
+        self.tele.event("run_end", perception_stats=self.perception.stats,
+                        doo=self.ref_doo, laps=self.ref_laps, doo_apos_ultima_volta=apos)
         self.tele.close()
         super().destroy_node()
 
