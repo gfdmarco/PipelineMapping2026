@@ -243,8 +243,9 @@ class CarNode(Node):
         self.reproj_fail_last = None        # monotonic do ultimo evento/log de falha
         self.create_timer(2.0, self._ask_trajectory, callback_group=self.cg_slam)
         # build da trajetoria no TRACK: instancia PROPRIA do GlobalPlanner (sem
-        # estado), calculada sem lock; so a troca (apply_build) pega o self.lock
-        self.build_planner = globalPlanning.GlobalPlanner()
+        # estado), calculada sem lock; so a troca (apply_build) pega o self.lock.
+        # Mesmo PlannerParams do Mission: os dois planejadores tem que concordar.
+        self.build_planner = globalPlanning.GlobalPlanner(self.mission.global_planner.p)
         self.build_fail_n = 0
         self.build_fail_last = None
         self.build_retry_at = 0.0           # monotonic: nao tenta antes disso (apos excecao)

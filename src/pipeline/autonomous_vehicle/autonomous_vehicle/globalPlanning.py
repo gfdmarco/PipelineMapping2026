@@ -2,6 +2,12 @@ import numpy as np
 from scipy.spatial import Delaunay, QhullError
 from .pathPlanning import BLUE_ID, YELLOW_ID, MAX_EDGE_LENGTH
 from .frames import world_to_car
+from .planner_params import PlannerParams
+
+# Padroes do PlannerParams (planner_params.py, onde estao os valores e o
+# historico de cada um), reexportados com os nomes antigos para quem le as
+# constantes do modulo. O GlobalPlanner usa self.p, nao estes nomes.
+_P = PlannerParams()
 
 # Construcao da linha central global
 RESAMPLE_STEP = 1.0      # m   -> espacamento dos pontos da trajetoria
@@ -20,29 +26,24 @@ BRIDGE_STEP = 17.0       # m   -> sem midpoint a < MAX_CHAIN_STEP, aceita um ate
 BRIDGE_COS = 0.88        #     -> ...se estiver quase em linha reta (atravessa buracos)
 MIDPOINT_MIN_CLEAR = 1.3 # m   -> midpoint mais perto que isso de um cone e aresta
                          #        espuria (cone duplicado/fantasma, diagonal em curva)
-MIN_TRAJ_CLEARANCE = 0.9 # m   -> trajetoria com ponto mais perto que isso de um cone
-                         #        e rejeitada (o Mission mantem a anterior e tenta de novo)
+MIN_TRAJ_CLEARANCE = _P.min_traj_clearance
 
 # Otimizacao da linha (suavizacao com restricao de corredor)
 SMOOTH_ITERATIONS = 300
 SMOOTH_ALPHA = 0.2
 CAR_HALF_WIDTH = 0.7     # m
-SAFETY_MARGIN = 0.9      # m   -> distancia minima ate o cone alem do carro (0.5 ate 17/10, depois 0.7)
-MIN_SMOOTH_CORRIDOR = 0.4  # m -> mesmo com agressividade 0 a linha pode se
-                           #      mover ate isso: tira o ziguezague da
-                           #      corrente de midpoints sem buscar a linha
-                           #      de corrida
+SAFETY_MARGIN = _P.safety_margin
+MIN_SMOOTH_CORRIDOR = _P.min_smooth_corridor
 
 # Perfil de velocidade
-MAX_LAT_ACC = 6.0        # m/s^2 -> aceleracao lateral maxima admitida
-MAX_LON_ACC = 4.0        # m/s^2 -> aceleracao para frente
-MAX_LON_DEC = 6.0        # m/s^2 -> frenagem
-MIN_SPEED = 4.5          # m/s
-MAX_SPEED = 12.0         # m/s   -> teto com agressividade maxima
+MAX_LAT_ACC = _P.max_lat_acc
+MAX_LON_ACC = _P.max_lon_acc
+MAX_LON_DEC = _P.max_lon_dec
+MIN_SPEED = _P.min_speed
+MAX_SPEED = _P.max_speed
 
-# Progressao por volta: comeca conservador e libera a cada volta completada.
-# aggressiveness 0 = linha central e MIN_SPEED; 1 = linha otimizada e MAX_SPEED
-AGGRESSIVENESS_PER_LAP = 0.25
+# Progressao por volta (agressividade sobe a cada volta completada)
+AGGRESSIVENESS_PER_LAP = _P.aggressiveness_per_lap
 
 
 class GlobalTrajectory:
@@ -108,7 +109,12 @@ class GlobalPlanner:
 
     `aggressiveness` em [0, 1] dosa o quanto da otimizacao e da
     velocidade maxima e usado -- cresce a cada volta completada.
+
+    `params` (PlannerParams) traz os parametros ajustaveis; None = padroes.
     """
+
+    def __init__(self, params=None):
+        self.p = params or PlannerParams()
 
     def buildTrajectory(self, cones_world, aggressiveness, debug=None):
         """Retorna GlobalTrajectory ou None (motivo em debug['fail'])."""
@@ -139,7 +145,7 @@ class GlobalPlanner:
         bc = cones_world[cones_world[:, 2].astype(int) <= YELLOW_ID, :2]
         clr = float(np.min(np.linalg.norm(line[:, None, :] - bc[None, :, :], axis=2)))
         debug['folga_min_m'] = round(clr, 2)
-        if clr < MIN_TRAJ_CLEARANCE:
+        if clr < self.p.min_traj_clearance:
             # mapa torto/duplicado gera linha colada num cone: melhor manter a anterior
             debug['fail'] = 'folga_baixa'
             return None
@@ -289,7 +295,7 @@ class GlobalPlanner:
         """Quanto cada ponto pode se afastar da linha central com seguranca."""
         blue = cones[cones[:, 2].astype(int) == BLUE_ID, :2]
         yellow = cones[cones[:, 2].astype(int) == YELLOW_ID, :2]
-        margin = CAR_HALF_WIDTH + SAFETY_MARGIN
+        margin = CAR_HALF_WIDTH + self.p.safety_margin
 
         half = np.full(len(points), 0.0)
         for i, p in enumerate(points):
@@ -307,11 +313,11 @@ class GlobalPlanner:
         pista, embolavam e geravam picos de curvatura de raio < 1 m que o
         perfil de velocidade transformava em freadas a 1.5 m/s). No fim a
         linha e reamostrada com passo uniforme. Com aggressiveness 0 ainda
-        suaviza dentro de MIN_SMOOTH_CORRIDOR (tira o ziguezague).
+        suaviza dentro de p.min_smooth_corridor (tira o ziguezague).
         """
         half = self._corridorHalfWidth(centerline, cones)
         corridor = np.minimum(half, np.maximum(half * aggressiveness,
-                                               MIN_SMOOTH_CORRIDOR))
+                                               self.p.min_smooth_corridor))
         if corridor.max() <= 0.0:
             return centerline
         tang = np.roll(centerline, -1, axis=0) - np.roll(centerline, 1, axis=0)
@@ -344,10 +350,11 @@ class GlobalPlanner:
 
     def _speedProfile(self, points, aggressiveness):
         """Velocidade alvo por ponto: limite lateral + frenagem/aceleracao."""
-        v_cap = MIN_SPEED + aggressiveness * (MAX_SPEED - MIN_SPEED)
+        p = self.p
+        v_cap = p.min_speed + aggressiveness * (p.max_speed - p.min_speed)
 
         kappa = self._curvature(points)
-        v = np.sqrt(MAX_LAT_ACC / np.maximum(kappa, 1e-6))
+        v = np.sqrt(p.max_lat_acc / np.maximum(kappa, 1e-6))
         v = np.clip(v, 0.0, v_cap)
 
         seg = np.linalg.norm(np.diff(np.vstack([points, points[:1]]), axis=0), axis=1)
@@ -356,11 +363,11 @@ class GlobalPlanner:
         # passada para tras (duas voltas no laco): respeita a frenagem
         for i in range(2 * n - 1, -1, -1):
             j, k = i % n, (i + 1) % n
-            v[j] = min(v[j], np.sqrt(v[k] ** 2 + 2.0 * MAX_LON_DEC * seg[j]))
+            v[j] = min(v[j], np.sqrt(v[k] ** 2 + 2.0 * p.max_lon_dec * seg[j]))
 
         # passada para frente: respeita a aceleracao disponivel
         for i in range(2 * n):
             j, k = i % n, (i + 1) % n
-            v[k] = min(v[k], np.sqrt(v[j] ** 2 + 2.0 * MAX_LON_ACC * seg[j]))
+            v[k] = min(v[k], np.sqrt(v[j] ** 2 + 2.0 * p.max_lon_acc * seg[j]))
 
         return v
