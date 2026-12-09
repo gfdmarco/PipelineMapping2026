@@ -41,6 +41,7 @@ from std_msgs.msg import Float32MultiArray
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telemetry import Telemetry  # noqa: E402  (copia de autonomous_vehicle/telemetry.py)
+from lap_summary import LapSummarizer  # noqa: E402
 from ground_filter import level_cloud  # noqa: E402
 
 
@@ -195,6 +196,8 @@ class fsdsNode(Node):
         self.p = {k: self.get_parameter(k).value for k in defaults}
 
         self.tele = Telemetry("fsdsBridge", logger=self.get_logger())
+        # cones derrubados e tempo de CADA volta (evento lap_summary), lido do referee
+        self.lap_summary = LapSummarizer(fonte="fsds_referee")
         self.client_reset = fsds.FSDSClient(); self.client_reset.confirmConnection()
         if self.p['reset_on_start']:
             # sem isso, se o carro nao estiver na largada, o frame map nasce
@@ -279,6 +282,10 @@ class fsdsNode(Node):
             n_laps = len(lap_list) if lap_list or isinstance(ref.laps, (list, tuple)) else float(ref.laps)
             self.tele.periodic("referee", 1.0, doo=int(ref.doo_counter), laps=n_laps,
                                lap_times=lap_list)
+            # a CADA leitura (GT_FREQUENCY, 10 Hz), nao so no evento de 1 s acima:
+            # um cone perto da linha de chegada ainda pode cair na volta vizinha
+            for ev in self.lap_summary.update(ref.doo_counter, lap_list):
+                self.tele.event("lap_summary", **ev)
         except Exception as e:
             self.tele.periodic("warn", 5.0, msg=f"referee falhou: {e}")
 
