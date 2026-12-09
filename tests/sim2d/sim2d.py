@@ -29,8 +29,15 @@ mesmos do FSDS) e sim2d.jsonl (ground truth: pose real, cones reais,
 cone derrubado, saida de pista, cruzamento real da linha de chegada).
 
 Uso: python3 sim2d.py --out runs_sim --runs 120 --laps 12 --jobs 2
+     --planner '{"safety_margin": 0.5}'  -> PlannerParams de todas as corridas
+     (padrao {} = valores padrao). Comparar valores: mesmo comando e mesma --seed
+     (mesmas pistas), --out diferente.
+
+Por volta, o carNode.jsonl ganha lap_summary (lap, lap_time, doo_lap, doo_total,
+fonte="sim2d"): os MESMOS campos que o bridge do FSDS grava.
 """
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -63,6 +70,7 @@ for cand in (os.path.join(ROOT, "src", "pipeline", "autonomous_vehicle"),):
         break
 
 from autonomous_vehicle.core import Mission            # noqa: E402
+from autonomous_vehicle.planner_params import PlannerParams  # noqa: E402
 from autonomous_vehicle.telemetry import Telemetry     # noqa: E402
 from autonomous_vehicle.frames import wrap_angle       # noqa: E402
 
@@ -322,7 +330,8 @@ def run_one(cfg):
     perc = Perception(rng, cfg["perc"])
     slam = SlamModel(cfg["slam"], rng, (car.x, car.y, car.yaw), cfg["odom_scale_err"],
                      cfg["gyro_bias_dps"])
-    mission = Mission(tele)
+    planner = _planner_params(cfg)
+    mission = Mission(tele, planner_params=planner)
     # o frame odom/map nasce na pose inicial do carro (como no FSDS)
     org = (car.x, car.y, car.yaw)
 
@@ -334,7 +343,9 @@ def run_one(cfg):
     P = np.array([to_local((x, y, 0))[:2] for x, y in trk["cones"][:, :2]])
     gt_cones_local = np.column_stack([P, trk["cones"][:, 2]])
     center_local = np.array([to_local((x, y, 0))[:2] for x, y in trk["center"]])
-    tele.event("run_start", sim=True, **{k: v for k, v in cfg.items() if k != "out"})
+    # planner = os valores EFETIVOS (como o run_start do CarNode), nao so o que mudou
+    tele.event("run_start", sim=True, **{k: v for k, v in cfg.items() if k not in ("out", "planner")},
+               planner=dataclasses.asdict(planner))
     gtl.event("gt_track", cones=np.round(gt_cones_local, 3).tolist(), n=len(gt_cones_local),
               center=np.round(center_local[::4], 2).tolist(), width=trk["width"],
               length=trk["length"])
@@ -358,6 +369,7 @@ def run_one(cfg):
     pending = None                        # deteccao com 1 frame de latencia
     pending_pose = None
     last_idx, gt_laps, gt_lap_t = len(trk["center"]) - 4, 0, 0.0
+    doo_lap = 0                           # cones derrubados na volta em curso
     stuck_t, result, max_off = 0.0, "max_time", 0.0
     off_track_t = 0.0
     k = 0
@@ -379,6 +391,11 @@ def run_one(cfg):
             # (ignora o 1o cruzamento: o carro nasce 2 m antes do indice 0)
             gt_laps += 1
             gtl.event("gt_lap", lap=gt_laps, lap_time=clock["t"] - gt_lap_t)
+            # mesmo evento do bridge do FSDS (src/simulacao/lap_summary.py); aqui a
+            # contagem por volta e exata (cada cone_hit ja sabe a volta)
+            tele.event("lap_summary", lap=gt_laps, lap_time=clock["t"] - gt_lap_t,
+                       doo_lap=doo_lap, doo_total=int(hit.sum()), fonte="sim2d")
+            doo_lap = 0
             gt_lap_t = clock["t"]
         last_idx = idx
         off = abs(float(np.dot(np.array(gt[:2]) - trk["center"][idx], trk["normal"][idx])))
@@ -386,6 +403,7 @@ def run_one(cfg):
         new_hits = _cone_hits(trk["cones"], gt) & ~hit
         if new_hits.any():
             hit |= new_hits
+            doo_lap += int(new_hits.sum())
             for j in np.flatnonzero(new_hits):
                 gtl.event("cone_hit", cone=int(j), cls=int(trk["cones"][j, 2]), lap=gt_laps + 1)
         if off > trk["width"] / 2 + CAR_HALF_W:
@@ -474,6 +492,15 @@ def _cone_hits(cones, pose):
 
 
 # ============================================================ main
+def _planner_params(cfg):
+    """PlannerParams da corrida (cfg["planner"]: dicionario, vazio = padrao). Valor
+    recusado pelo __post_init__ ou chave desconhecida: erro claro com o run_id."""
+    try:
+        return PlannerParams(**cfg.get("planner", {}))
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"{cfg.get('run_id')}: planner invalido {cfg.get('planner')}: {e}") from None
+
+
 def build_configs(args):
     rng = np.random.default_rng(args.seed)
     cfgs = []
@@ -501,7 +528,8 @@ def build_configs(args):
                          "gyro_bias_dps": round(gyro, 3), "out": args.out,
                          "stamped": not args.unstamped, "plant": args.plant,
                          "perc_hz": args.perc_hz, "ctrl_hz": args.ctrl_hz,
-                         "act_delay": args.act_delay, "rebuild_period": args.rebuild_period})
+                         "act_delay": args.act_delay, "rebuild_period": args.rebuild_period,
+                         "planner": dict(args.planner)})
     return cfgs[:max(args.runs, len(slam_modes))]
 
 
@@ -520,9 +548,17 @@ def main():
     ap.add_argument("--ctrl-hz", type=float, default=0, help="laco de controle do TRACK (0 = so nos cones)")
     ap.add_argument("--act-delay", type=float, default=0.0, help="atraso dos atuadores em s (FSDS ~0.15)")
     ap.add_argument("--rebuild-period", type=float, default=0, help="reconstroi a trajetoria a cada N s no TRACK")
+    ap.add_argument("--planner", type=json.loads, default={},
+                    help='PlannerParams em JSON, p.ex. \'{"safety_margin": 0.5}\' (padrao {} = valores padrao)')
     args = ap.parse_args()
+    if not isinstance(args.planner, dict):
+        sys.exit(f"--planner tem que ser um objeto JSON, veio {args.planner!r}")
     os.makedirs(args.out, exist_ok=True)
     cfgs = build_configs(args)
+    try:                                  # falha ANTES do Pool, nao no meio das corridas
+        _planner_params(cfgs[0])
+    except ValueError as e:
+        sys.exit(f"ERRO: {e}")
     json.dump([{k: v for k, v in c.items() if k != "out"} for c in cfgs],
               open(os.path.join(args.out, "configs.json"), "w"), indent=1)
     t0 = time.time()

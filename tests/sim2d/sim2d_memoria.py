@@ -72,8 +72,8 @@ def patch(core, frames, sim):
     BaseMission, BasePerc, base_run = core.Mission, sim.Perception, sim.run_one
 
     class MemMission(BaseMission):
-        def __init__(self, tele):
-            super().__init__(tele, local_memory_s=DROP["mem"])
+        def __init__(self, tele, **kw):       # **kw: planner_params do run_one
+            super().__init__(tele, local_memory_s=DROP["mem"], **kw)
             self._prev_lod = None
             STATE["mission"] = self
 
