@@ -2,6 +2,12 @@ import numpy as np
 from scipy.spatial import Delaunay, QhullError
 from .pathPlanning import BLUE_ID, YELLOW_ID, MAX_EDGE_LENGTH
 from .frames import world_to_car
+from .planner_params import PlannerParams
+
+# Padroes do PlannerParams (planner_params.py, onde estao os valores e o
+# historico de cada um), reexportados com os nomes antigos para quem le as
+# constantes do modulo. O GlobalPlanner usa self.p, nao estes nomes.
+_P = PlannerParams()
 
 # Construcao da linha central global
 RESAMPLE_STEP = 1.0      # m   -> espacamento dos pontos da trajetoria
@@ -20,29 +26,24 @@ BRIDGE_STEP = 17.0       # m   -> sem midpoint a < MAX_CHAIN_STEP, aceita um ate
 BRIDGE_COS = 0.88        #     -> ...se estiver quase em linha reta (atravessa buracos)
 MIDPOINT_MIN_CLEAR = 1.3 # m   -> midpoint mais perto que isso de um cone e aresta
                          #        espuria (cone duplicado/fantasma, diagonal em curva)
-MIN_TRAJ_CLEARANCE = 0.9 # m   -> trajetoria com ponto mais perto que isso de um cone
-                         #        e rejeitada (o Mission mantem a anterior e tenta de novo)
+MIN_TRAJ_CLEARANCE = _P.min_traj_clearance
 
 # Otimizacao da linha (suavizacao com restricao de corredor)
 SMOOTH_ITERATIONS = 300
 SMOOTH_ALPHA = 0.2
 CAR_HALF_WIDTH = 0.7     # m
-SAFETY_MARGIN = 0.9      # m   -> distancia minima ate o cone alem do carro (0.5 ate 17/10, depois 0.7)
-MIN_SMOOTH_CORRIDOR = 0.4  # m -> mesmo com agressividade 0 a linha pode se
-                           #      mover ate isso: tira o ziguezague da
-                           #      corrente de midpoints sem buscar a linha
-                           #      de corrida
+SAFETY_MARGIN = _P.safety_margin
+MIN_SMOOTH_CORRIDOR = _P.min_smooth_corridor
 
 # Perfil de velocidade
-MAX_LAT_ACC = 6.0        # m/s^2 -> aceleracao lateral maxima admitida
-MAX_LON_ACC = 4.0        # m/s^2 -> aceleracao para frente
-MAX_LON_DEC = 6.0        # m/s^2 -> frenagem
-MIN_SPEED = 4.5          # m/s
-MAX_SPEED = 12.0         # m/s   -> teto com agressividade maxima
+MAX_LAT_ACC = _P.max_lat_acc
+MAX_LON_ACC = _P.max_lon_acc
+MAX_LON_DEC = _P.max_lon_dec
+MIN_SPEED = _P.min_speed
+MAX_SPEED = _P.max_speed
 
-# Progressao por volta: comeca conservador e libera a cada volta completada.
-# aggressiveness 0 = linha central e MIN_SPEED; 1 = linha otimizada e MAX_SPEED
-AGGRESSIVENESS_PER_LAP = 0.25
+# Progressao por volta (agressividade sobe a cada volta completada)
+AGGRESSIVENESS_PER_LAP = _P.aggressiveness_per_lap
 
 
 class GlobalTrajectory:
