@@ -50,6 +50,9 @@ RUN_CAR=1; RUN_VIEWER=1; RUN_BAG=1; RUN_LOC=0
 PARAMS="$PIPE/config/planner_sim.yaml"   # parametros planner.* do CarNode
 MAPA="desconhecido"; MAPA_DADO=0
 MAPAS_VALIDOS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapTestday3 CompetitionMap1 CompetitionMap2 CompetitionMap3 CustomMap"
+uso() {     # o bloco "Uso:" do cabecalho deste script
+  sed -n '/^# Uso:/,/^#$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
 valor() {   # opcao com valor: $1 = opcao, $2 = valor (nao pode faltar nem ser outra opcao)
   if [ -z "$2" ] || [ "${2#--}" != "$2" ]; then
     echo "ERRO: $1 precisa de um valor"; exit 1
@@ -63,7 +66,7 @@ while [ $# -gt 0 ]; do
     --localizacao) RUN_LOC=1;;
     --params) valor "$1" "$2"; PARAMS="$2"; shift;;
     --mapa) valor "$1" "$2"; MAPA="$2"; MAPA_DADO=1; shift;;
-    *) echo "AVISO: opcao desconhecida ignorada: $1";;
+    *) echo "ERRO: opcao desconhecida: $1"; uso; exit 1;;
   esac
   shift
 done
