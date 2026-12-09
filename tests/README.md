@@ -22,6 +22,8 @@ Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link�
 | `--no-viewer` | sem o `map_viewer` (matplotlib), para runs longos. Encerra com Ctrl+C |
 | `--no-bag` | não grava o rosbag (a gravação ocupa ~0,5 MB/s) |
 | `--localizacao` | A10 v2: mapeia as voltas 1 a 3 e troca sozinho para localização pura (modo b, `fsds_cartographer_janela25.lua`). Detalhes em `src/slam/localizacao/README.md` |
+| `--mapa <nome>` | nome do mapa aberto no FSDS, entregue ao CarNode no parâmetro `mapa`. Válidos: `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`; outro nome para o script. Sem `--mapa`: `desconhecido` |
+| `--params <yaml>` | parâmetros do planejador global (`planner.*`) do CarNode. Padrão: `src/pipeline/autonomous_vehicle/config/planner_sim.yaml`. O YAML usado é copiado para o run; os valores são lidos só na subida (mudar com o nó rodando é recusado) e valores incoerentes param o CarNode |
 | `INS_ERROR=ins` | padrão: erros do SBG Ellipse2-D |
 | `INS_ERROR=drift` | o modelo de deriva antigo, para comparar com runs até 22/10 |
 | `INS_ERROR=gt` | INS perfeita, para depuração |
