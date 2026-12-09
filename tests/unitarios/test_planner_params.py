@@ -102,8 +102,11 @@ def test_recusa_incoerentes():
     PlannerParams()                                   # padroes passam
     PlannerParams(min_speed=12.0, max_speed=12.0)     # limite: igual pode
     PlannerParams(aggressiveness_per_lap=1.0)         # limite: 1 pode
+    PlannerParams(safety_margin=0.0, min_smooth_corridor=0.0, min_speed=0.0)  # zero pode aqui
     recusados = [
         dict(safety_margin=-0.1),
+        dict(max_lat_acc=0.0),                        # zeraria o perfil de velocidade
+        dict(max_lon_dec=0.0),
         dict(max_lat_acc=float("nan")),
         dict(min_speed=13.0),                         # > max_speed padrao (12)
         dict(aggressiveness_per_lap=0.0),

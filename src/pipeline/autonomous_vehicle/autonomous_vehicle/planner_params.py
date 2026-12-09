@@ -49,6 +49,11 @@ class PlannerParams:
             v = getattr(self, f.name)
             if not math.isfinite(v) or v < 0:
                 erros.append(f"{f.name}={v} (tem que ser finito e >= 0)")
+        # zero aqui zera o perfil de velocidade inteiro (v = sqrt(acc/kappa)) e o
+        # carro para no TRACK sem erro nenhum
+        for nome in ("max_lat_acc", "max_lon_acc", "max_lon_dec", "max_speed"):
+            if getattr(self, nome) == 0:
+                erros.append(f"{nome}=0 (tem que ser > 0)")
         if self.min_speed > self.max_speed:
             erros.append(f"min_speed={self.min_speed} > max_speed={self.max_speed}")
         if not 0.0 < self.aggressiveness_per_lap <= 1.0:
