@@ -56,7 +56,6 @@ def _load(name, fname):
 core = _load('autonomous_vehicle.core', 'core.py')
 cn = _load('autonomous_vehicle.carNode', 'carNode.py')
 from autonomous_vehicle.coneMapper import ConeMapper      # noqa: E402
-from autonomous_vehicle import globalPlanning             # noqa: E402
 from autonomous_vehicle.planner_params import PlannerParams  # noqa: E402
 
 FAILS = []
@@ -215,8 +214,9 @@ def lap_ev(n):
     return {"lap": n, "lap_time": 50.0, "lap_dist": 300.0}
 
 
-def aggr_for(laps_done):
-    return min(1.0, globalPlanning.AGGRESSIVENESS_PER_LAP * max(0, laps_done - 1))
+def aggr_for(m, laps_done):
+    """aggr esperada: le o PlannerParams do proprio Mission (nao a constante do modulo)."""
+    return min(1.0, m.global_planner.p.aggressiveness_per_lap * max(0, laps_done - 1))
 
 
 # ------------------------------------------------------------ casos
@@ -268,7 +268,7 @@ def caso_worker_basico():
     check(len(n.build_planner.calls) == 1, "aos 0,35 s: monta")
     check(n.build_planner.lock_free == [True], "self.lock livre durante o buildTrajectory")
     tb = n.tele.of('traj_build')
-    check(len(tb) == 1 and tb[0]['reason'] == 'lap4' and abs(tb[0]['aggr'] - aggr_for(4)) < 1e-12,
+    check(len(tb) == 1 and tb[0]['reason'] == 'lap4' and abs(tb[0]['aggr'] - aggr_for(m, 4)) < 1e-12,
           f"traj_build lap4 com aggr da volta 4 ({tb[0]['aggr'] if tb else None})")
     check(m.trajectory is not None and m.rebase_progress and m.build_attempts == 1, "trajetoria trocada, rebase, attempt=1")
     check(m.build_pending is None and len(n.tele.of('traj_snapshot')) == 1, "pedido limpo; traj_snapshot gravado")
@@ -344,7 +344,7 @@ def caso_descarte():
     n.tele.now = 100.9
     n._build_worker()
     tb = n.tele.of('traj_build')
-    check(len(tb) == 1 and tb[0]['reason'] == 'lap5' and abs(tb[0]['aggr'] - aggr_for(5)) < 1e-12,
+    check(len(tb) == 1 and tb[0]['reason'] == 'lap5' and abs(tb[0]['aggr'] - aggr_for(m, 5)) < 1e-12,
           "refeito como lap5 com a aggr da volta 5")
 
 

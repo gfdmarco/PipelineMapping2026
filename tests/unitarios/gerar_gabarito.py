@@ -9,8 +9,11 @@ cada aggr em (0.0, 0.5, 1.0), traj.points e traj.speeds. Os cones vao no .npz
 porque runs/ nao esta no git.
 
 Uso (sem ROS):
-    PYTHONPATH=src/pipeline/autonomous_vehicle python3 tests/unitarios/gerar_gabarito.py [run]
+    PYTHONPATH=src/pipeline/autonomous_vehicle python3 tests/unitarios/gerar_gabarito.py [--forcar] [run]
 run padrao: runs/20261208_203254
+
+Se o .npz ja existe, so sobrescreve com --forcar: o gabarito tem que ser gerado
+ANTES de mexer no planejador, senao o teste de regressao passa a aceitar a mudanca.
 """
 import json
 import os
@@ -58,7 +61,13 @@ def ultimo_snapshot(jsonl):
 
 
 def main():
-    run = sys.argv[1] if len(sys.argv) > 1 else RUN_PADRAO
+    args = sys.argv[1:]
+    forcar = "--forcar" in args
+    args = [a for a in args if a != "--forcar"]
+    if os.path.exists(SAIDA) and not forcar:
+        sys.exit(f"{os.path.relpath(SAIDA, ROOT)} ja existe; use --forcar para sobrescrever "
+                 "(so faz sentido com o planejador ANTES da mudanca)")
+    run = args[0] if args else RUN_PADRAO
     if not os.path.isabs(run):
         run = os.path.join(ROOT, run)
     snap = ultimo_snapshot(os.path.join(run, "carNode.jsonl"))

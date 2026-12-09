@@ -6,6 +6,7 @@
    refatoracao): mesmos points e speeds para aggr 0 / 0,5 / 1.
 2. PlannerParams() tem exatamente os valores das constantes do modulo.
 3. O objeto e de fato usado: safety_margin=0.5 muda a folga_min_m.
+4. PlannerParams e imutavel (compartilhado entre threads no CarNode).
 
 Sem ROS. Uso:
     python3 -m pytest tests/unitarios/test_planner_params.py -q
@@ -81,6 +82,18 @@ def test_objeto_e_usado():
     assert GlobalPlanner().buildTrajectory(cones, 0.0, d_pad) is not None
     assert GlobalPlanner(PlannerParams(safety_margin=0.5)).buildTrajectory(cones, 0.0, d_05) is not None
     assert d_05["folga_min_m"] != d_pad["folga_min_m"], (d_pad["folga_min_m"], d_05["folga_min_m"])
+
+
+def test_imutavel():
+    p = PlannerParams()
+    try:
+        p.safety_margin = 0.5
+    except dataclasses.FrozenInstanceError:
+        pass
+    else:
+        raise AssertionError("PlannerParams aceitou atribuicao (devia ser frozen)")
+    q = dataclasses.replace(p, safety_margin=0.5)
+    assert q.safety_margin == 0.5 and p.safety_margin == PlannerParams().safety_margin
 
 
 if __name__ == "__main__":

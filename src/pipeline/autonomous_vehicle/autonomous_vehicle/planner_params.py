@@ -9,11 +9,15 @@ modulo. Este arquivo nao importa nada do pacote (sem import circular).
 Ficam FORA daqui (constantes do globalPlanning.py): CAR_HALF_WIDTH, a montagem
 do laco (BRIDGE_*, MAX_CHAIN_STEP, ...), SMOOTH_ITERATIONS, SMOOTH_ALPHA e
 RESAMPLE_STEP.
+
+Imutavel (frozen): o mesmo objeto e lido pelo Mission e pelo build_planner
+do CarNode (thread do cg_slam, sem lock). Para mudar um valor, crie um novo
+com dataclasses.replace(p, campo=valor) e troque a referencia sob o lock.
 """
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(frozen=True)
 class PlannerParams:
     # Folga
     safety_margin: float = 0.9         # m   -> distancia minima ate o cone alem do carro
