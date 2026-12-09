@@ -113,6 +113,11 @@ CONES_CLASS_TOL = 0.05       # |z - rint(z)| acima disso -> cor invalida (z nao 
                              # no eixo optico z seria distancia, e 2,9 m viraria laranja)
 
 
+def _env_bool(nome):
+    """'1' -> True, '0' -> False, ausente/vazio/outro -> None (nao se sabe)."""
+    return {'1': True, '0': False}.get(os.environ.get(nome, '').strip())
+
+
 class CarNode(Node):
     def __init__(self):
         super().__init__("CarNode")
@@ -227,7 +232,14 @@ class CarNode(Node):
                         heading_threshold_deg=g('heading_threshold_deg'),
                         rearm_dist=g('rearm_distance_m'),
                         ins_odom_topic=g('ins_odom_topic'), ins_timeout=g('ins_timeout_s'),
-                        local_memory_s=g('local_memory_s'))
+                        local_memory_s=g('local_memory_s'),
+                        # com que valores, que codigo e que mapa rodou (tabela de voltas):
+                        # MAPPING_COMMIT/MAPPING_DIRTY vem do rodar_simulacao.sh;
+                        # codigo_alterado = None quando nao se sabe (fora do script/git)
+                        planner=dataclasses.asdict(planner_params),
+                        commit=os.environ.get('MAPPING_COMMIT') or 'desconhecido',
+                        codigo_alterado=_env_bool('MAPPING_DIRTY'),
+                        mapa=g('mapa'))
         # Vamos usar este array para salvar as detecções de cones a fim de corrigir as posições quando tiver loop closure
         self.detections = []
 

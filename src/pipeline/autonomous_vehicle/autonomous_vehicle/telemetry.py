@@ -34,7 +34,7 @@ CONSOLE_EVENTS = {
     "run_start", "lap_closed", "mode_switch", "traj_build", "traj_build_fail",
     "loop_closure", "map_odom_jump", "tf_missing", "gt_track", "cone_hit",
     "off_track", "run_end", "warn", "lidar_check", "imu_check", "perception_stats",
-    "slam_status", "referee", "lidar_mirror_check", "lidar_stats",
+    "slam_status", "referee", "lidar_mirror_check", "lidar_stats", "lap_summary",
 }
 
 
