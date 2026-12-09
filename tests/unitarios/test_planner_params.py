@@ -7,6 +7,7 @@
 2. PlannerParams() tem exatamente os valores das constantes do modulo.
 3. O objeto e de fato usado: safety_margin=0.5 muda a folga_min_m.
 4. PlannerParams e imutavel (compartilhado entre threads no CarNode).
+5. Valores incoerentes sao recusados na construcao (os padroes passam).
 
 Sem ROS. Uso:
     python3 -m pytest tests/unitarios/test_planner_params.py -q
@@ -94,6 +95,32 @@ def test_imutavel():
         raise AssertionError("PlannerParams aceitou atribuicao (devia ser frozen)")
     q = dataclasses.replace(p, safety_margin=0.5)
     assert q.safety_margin == 0.5 and p.safety_margin == PlannerParams().safety_margin
+
+
+
+def test_recusa_incoerentes():
+    PlannerParams()                                   # padroes passam
+    PlannerParams(min_speed=12.0, max_speed=12.0)     # limite: igual pode
+    PlannerParams(aggressiveness_per_lap=1.0)         # limite: 1 pode
+    recusados = [
+        dict(safety_margin=-0.1),
+        dict(max_lat_acc=float("nan")),
+        dict(min_speed=13.0),                         # > max_speed padrao (12)
+        dict(aggressiveness_per_lap=0.0),
+        dict(aggressiveness_per_lap=1.5),
+    ]
+    for kw in recusados:
+        try:
+            PlannerParams(**kw)
+        except ValueError:
+            continue
+        raise AssertionError(f"PlannerParams({kw}) devia ser recusado")
+    try:                                              # replace tambem valida
+        dataclasses.replace(PlannerParams(), max_speed=4.0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("replace(max_speed=4.0 < min_speed) devia ser recusado")
 
 
 if __name__ == "__main__":
