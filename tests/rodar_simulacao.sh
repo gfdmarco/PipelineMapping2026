@@ -12,6 +12,13 @@
 #   ./rodar_simulacao.sh --localizacao -> A10 v2 (modo b, janela 2,5 m): mapeia as voltas 1-3,
 #                            troca sozinho para localizacao pura e localiza ate o fim
 #                            (src/slam/localizacao/troca_v2.py; ver o README de la)
+#   ./rodar_simulacao.sh --mapa TrainingMap -> nome do mapa aberto no FSDS (vai para o
+#                            parametro 'mapa' do CarNode). Validos: TrainingMap,
+#                            CompetitionMapTestday1..3, CompetitionMap1..3, CustomMap.
+#                            Sem --mapa: desconhecido
+#   ./rodar_simulacao.sh --params <yaml> -> parametros do planejador (planner.*) do CarNode
+#                            (padrao: src/pipeline/autonomous_vehicle/config/planner_sim.yaml;
+#                            copiado para o run). Lidos so na subida do CarNode
 #   INS_ERROR=gt ./rodar_simulacao.sh    -> INS perfeita (depuracao)
 #   INS_ERROR=drift ./rodar_simulacao.sh -> odometria com deriva antiga (comparar com runs ate 22/10)
 #   (default INS_ERROR=ins: erros do SBG Ellipse2-D; ODOM_MODE ainda e aceito)
@@ -40,9 +47,58 @@ V2_MAP_LUA="fsds_cartographer_janela25.lua"
 V2_LOC_LUA="fsds_cartographer_localization.lua"
 
 RUN_CAR=1; RUN_VIEWER=1; RUN_BAG=1; RUN_LOC=0
-for a in "$@"; do
-  case $a in --no-car) RUN_CAR=0;; --no-viewer) RUN_VIEWER=0;; --no-bag) RUN_BAG=0;; --localizacao) RUN_LOC=1;; esac
+PARAMS="$PIPE/config/planner_sim.yaml"   # parametros planner.* do CarNode
+MAPA="desconhecido"; MAPA_DADO=0
+MAPAS_VALIDOS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapTestday3 CompetitionMap1 CompetitionMap2 CompetitionMap3 CustomMap"
+uso() {     # o bloco "Uso:" do cabecalho deste script
+  sed -n '/^# Uso:/,/^#$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+valor() {   # opcao com valor: $1 = opcao, $2 = valor (nao pode faltar nem ser outra opcao)
+  if [ -z "$2" ] || [ "${2#--}" != "$2" ]; then
+    echo "ERRO: $1 precisa de um valor"; exit 1
+  fi
+}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-car) RUN_CAR=0;;
+    --no-viewer) RUN_VIEWER=0;;
+    --no-bag) RUN_BAG=0;;
+    --localizacao) RUN_LOC=1;;
+    --params) valor "$1" "$2"; PARAMS="$2"; shift;;
+    --mapa) valor "$1" "$2"; MAPA="$2"; MAPA_DADO=1; shift;;
+    *) echo "ERRO: opcao desconhecida: $1"; uso; exit 1;;
+  esac
+  shift
 done
+if [ $MAPA_DADO = 1 ] && ! [[ " $MAPAS_VALIDOS " == *" $MAPA "* ]]; then
+  echo "ERRO: --mapa '$MAPA' invalido. Validos: $MAPAS_VALIDOS"; exit 1
+fi
+[ -f "$PARAMS" ] || { echo "ERRO: --params: $PARAMS nao encontrado"; exit 1; }
+PARAMS="$(realpath "$PARAMS")"
+# valida o YAML ANTES de subir o pipeline: o CarNode sobe em segundo plano e, se
+# morresse na subida, o resto do run seguiria com o carro parado. Mesmas regras do
+# tests/unitarios/test_planner_yaml.py + o __post_init__ do PlannerParams. Sem ROS.
+PYTHONPATH="$PIPE" python3 - "$PARAMS" <<'PYEOF' || { echo "ERRO: --params: $PARAMS invalido (acima)"; exit 1; }
+import dataclasses, sys, yaml
+from autonomous_vehicle.planner_params import PlannerParams
+doc = yaml.safe_load(open(sys.argv[1])) or {}
+planner = {}
+for no in ("/**", "CarNode", "/CarNode"):       # chaves que o ROS aplica ao /CarNode
+    planner.update(((doc.get(no) or {}).get("ros__parameters") or {}).get("planner") or {})
+campos = {f.name for f in dataclasses.fields(PlannerParams)}
+erros = [f"chave desconhecida planner.{k}" for k in sorted(set(planner) - campos)]
+erros += [f"planner.{k}: {v!r} nao e float (escreva com ponto decimal)"
+          for k, v in planner.items() if k in campos and type(v) is not float]
+if not erros:
+    try:
+        print("planejador:", PlannerParams(**planner))
+    except ValueError as e:
+        erros.append(str(e))
+for e in erros:
+    print("  " + e)
+sys.exit(1 if erros else 0)
+PYEOF
+echo "=== mapa: $MAPA | params do planejador: $PARAMS ==="
 
 # --- ambiente ROS2: dispensa o source manual em cada terminal ---
 ROS_SETUP=/opt/ros/humble/setup.bash
@@ -69,6 +125,7 @@ mkdir -p "$MAPPING_RUN_DIR"
 echo "$MAPPING_RUN_DIR" > "$M/runs/CURRENT"      # outros terminais caem na mesma pasta
 cp "$CONFIG_DIR/fsds_cartographer.lua" "$MAPPING_RUN_DIR/"   # config usada fica junto do run
 cp "$SBG_YAML" "$MAPPING_RUN_DIR/"                            # idem para a INS
+[ $RUN_CAR = 1 ] && cp "$PARAMS" "$MAPPING_RUN_DIR/"          # idem para o planejador
 if [ $RUN_LOC = 1 ]; then
   cp "$CONFIG_DIR/$V2_MAP_LUA" "$CONFIG_DIR/$V2_LOC_LUA" "$MAPPING_RUN_DIR/"   # os lua que valem neste run
 fi
@@ -282,6 +339,7 @@ python3 "$SCRIPT_DIR/monitores/viz_node.py" > "$MAPPING_RUN_DIR/viz.log" 2>&1 &
 if [ $RUN_CAR = 1 ]; then
   echo "=== CarNode ==="
   PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.carNode import main; main()" \
+      --ros-args --params-file "$PARAMS" -p mapa:="$MAPA" \
       > >(tee "$MAPPING_RUN_DIR/carnode.log") 2>&1 &
   fi
 

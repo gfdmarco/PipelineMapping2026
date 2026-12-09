@@ -46,6 +46,7 @@ Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     ins_odom_topic           (/imu/odometry) odometria da INS (sbg_ros2_driver)
     ins_timeout_s            (0.2) sem INS por mais que isso -> freia
 """
+import dataclasses
 import os
 import sys
 
@@ -59,6 +60,7 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.duration import Duration
 from rclpy.qos import qos_profile_sensor_data
+from rcl_interfaces.msg import SetParametersResult
 from std_msgs.msg import Bool, Float32MultiArray, MultiArrayDimension, String
 from nav_msgs.msg import Path, Odometry
 from geometry_msgs.msg import PoseStamped, PoseArray
@@ -67,6 +69,7 @@ from cartographer_ros_msgs.srv import TrajectoryQuery   # vem do apt (ros-humble
 
 from .core import Mission, TRACK
 from . import globalPlanning
+from .planner_params import PlannerParams
 from .frames import yaw_from_quat, wrap_angle
 from .telemetry import Telemetry
 from .coneMapper import ConeMapper
@@ -137,7 +140,21 @@ class CarNode(Node):
         # parametro DOUBLE e o no nao sobe). Replay: so com rodar_replay.sh --rate 1
         # (a janela e em segundos de parede, ver localMemory.py).
         p('local_memory_s', 5.0)
+        # nome do mapa do FSDS (rodar_simulacao.sh --mapa); gravado a partir do PR 1C
+        p('mapa', 'desconhecido')
+        # planejador global: 'planner.<campo>' do PlannerParams (YAML em
+        # config/planner_sim.yaml). Padrao = o do dataclass, entao sem YAML nada muda.
+        for f in dataclasses.fields(PlannerParams):
+            p('planner.' + f.name, f.default)
         g = lambda n: self.get_parameter(n).value
+
+        # lidos UMA vez: o mesmo objeto (imutavel) vai ao Mission e ao build_planner
+        planner_params = PlannerParams(**{
+            f.name: float(g('planner.' + f.name)) for f in dataclasses.fields(PlannerParams)})
+        self.get_logger().info(f"planejador: {planner_params}")
+        # so DEPOIS de todas as declaracoes: o rclpy (Foxy e Humble) chama este
+        # callback tambem no declare_parameter, que seria recusado
+        self.add_on_set_parameters_callback(self._on_set_params)
 
         self.tele = Telemetry("carNode", logger=self.get_logger())
         self.mission = Mission(self.tele, lap_kwargs=dict(
@@ -150,7 +167,8 @@ class CarNode(Node):
             # no TRACK o build da trajetoria sai do lock e da thread do controle
             # (_build_worker); o EXPLORE continua sincrono
             defer_track_builds=True,
-            local_memory_s=g('local_memory_s'))
+            local_memory_s=g('local_memory_s'),
+            planner_params=planner_params)
         self.cones_timeout = g('cones_timeout_s')
         self.ins_timeout = g('ins_timeout_s')
 
@@ -254,6 +272,16 @@ class CarNode(Node):
             self.create_timer(DEBUG_MAP_PERIOD_S, lambda: self._debug_map("periodico"))
 
     # ------------------------------------------------------------------
+    def _on_set_params(self, params):
+        """Recusa mudar 'planner.*' com o no rodando: o PlannerParams e imutavel
+        e lido por duas threads (controle/EXPLORE e build do TRACK); trocar no
+        meio de um build daria trajetoria com valores misturados."""
+        if any(q.name.startswith('planner.') for q in params):
+            return SetParametersResult(
+                successful=False,
+                reason="parametros do planejador so mudam reiniciando o no")
+        return SetParametersResult(successful=True)
+
     def authorization(self, msg):
         self.controlEnabled = msg.data
         self.tele.event("control_enabled", value=bool(msg.data))

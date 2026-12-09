@@ -1,0 +1,19 @@
+# Parametros do planejador global (PlannerParams, planner_params.py) para o FSDS.
+# Lido pelo CarNode UMA vez, na subida (rodar_simulacao.sh --params <yaml>);
+# mudar com o no rodando e recusado: reinicie o no.
+# TODO valor com ponto decimal (6.0, nao 6): o Humble recusa inteiro em
+# parametro double e o no nao sobe. As chaves sob planner tem que ser
+# exatamente os campos do PlannerParams (tests/unitarios/test_planner_yaml.py):
+# um nome errado seria ignorado em silencio.
+CarNode:
+  ros__parameters:
+    planner:
+      safety_margin: 0.9           # m: distancia minima ate o cone alem da meia largura do carro
+      min_traj_clearance: 0.9      # m: trajetoria com ponto mais perto que isso de um cone e rejeitada
+      min_smooth_corridor: 0.4     # m: mesmo com agressividade 0 a linha pode se mover ate isso (tira o ziguezague)
+      max_lat_acc: 6.0             # m/s^2: aceleracao lateral maxima admitida
+      max_lon_acc: 4.0             # m/s^2: aceleracao para frente
+      max_lon_dec: 6.0             # m/s^2: frenagem
+      min_speed: 4.5               # m/s: velocidade com agressividade 0
+      max_speed: 12.0              # m/s: teto com agressividade maxima
+      aggressiveness_per_lap: 0.25 # quanto a agressividade (0 a 1) sobe a cada volta completada no TRACK
