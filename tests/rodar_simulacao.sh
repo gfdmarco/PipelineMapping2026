@@ -75,6 +75,29 @@ if [ $MAPA_DADO = 1 ] && ! [[ " $MAPAS_VALIDOS " == *" $MAPA "* ]]; then
 fi
 [ -f "$PARAMS" ] || { echo "ERRO: --params: $PARAMS nao encontrado"; exit 1; }
 PARAMS="$(realpath "$PARAMS")"
+# valida o YAML ANTES de subir o pipeline: o CarNode sobe em segundo plano e, se
+# morresse na subida, o resto do run seguiria com o carro parado. Mesmas regras do
+# tests/unitarios/test_planner_yaml.py + o __post_init__ do PlannerParams. Sem ROS.
+PYTHONPATH="$PIPE" python3 - "$PARAMS" <<'PYEOF' || { echo "ERRO: --params: $PARAMS invalido (acima)"; exit 1; }
+import dataclasses, sys, yaml
+from autonomous_vehicle.planner_params import PlannerParams
+doc = yaml.safe_load(open(sys.argv[1])) or {}
+planner = {}
+for no in ("/**", "CarNode", "/CarNode"):       # chaves que o ROS aplica ao /CarNode
+    planner.update(((doc.get(no) or {}).get("ros__parameters") or {}).get("planner") or {})
+campos = {f.name for f in dataclasses.fields(PlannerParams)}
+erros = [f"chave desconhecida planner.{k}" for k in sorted(set(planner) - campos)]
+erros += [f"planner.{k}: {v!r} nao e float (escreva com ponto decimal)"
+          for k, v in planner.items() if k in campos and type(v) is not float]
+if not erros:
+    try:
+        print("planejador:", PlannerParams(**planner))
+    except ValueError as e:
+        erros.append(str(e))
+for e in erros:
+    print("  " + e)
+sys.exit(1 if erros else 0)
+PYEOF
 echo "=== mapa: $MAPA | params do planejador: $PARAMS ==="
 
 # --- ambiente ROS2: dispensa o source manual em cada terminal ---
