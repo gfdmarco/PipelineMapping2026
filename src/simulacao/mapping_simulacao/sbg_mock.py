@@ -161,6 +161,9 @@ class SbgMock(Node):
         if self.d['output.time_reference'] not in ('ros', 'ins_unix'):
             raise RuntimeError(f"unknown time reference: {self.d['output.time_reference']}")
 
+        if not self.p['gnss_hz'] > 0:
+            # 1/gnss_hz roda no tick: com 0 o mock cairia no meio do run, depois do alinhamento
+            raise RuntimeError(f"mock.gnss_hz tem que ser > 0 (veio {self.p['gnss_hz']})")
         self.tele = Telemetry("sbgMock", logger=self.get_logger())
         seed = int(self.p['seed'])
         self.rng = np.random.default_rng(None if seed < 0 else seed)

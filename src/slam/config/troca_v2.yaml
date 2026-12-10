@@ -1,8 +1,8 @@
 # Parametros de ajuste do troca_v2 (troca_v2.py, A10 v2): deteccao do fim da volta
 # N e da reta onde a troca para localizacao pura acontece. Carregado pelo
 # slam.launch.py (sim.launch.py e replay.launch.py). Os padroes no codigo sao estes
-# mesmos valores: sem o YAML nada muda (o rodar_replay_localizacao.sh, que sobe o
-# no do codigo-fonte sem o YAML, roda igual).
+# mesmos valores: sem o YAML nada muda. O rodar_replay_localizacao.sh sobe o no do
+# codigo-fonte com este mesmo arquivo (src/slam/config/troca_v2.yaml).
 # Fora daqui: modo, out_dir, loc_config_*, ao_vivo, esperar_voltas_carnode e
 # troca_max_s vem do launch (argumentos do slam.launch.py, por cima deste YAML).
 # Double sempre com ponto decimal (8.0, nao 8): o Humble recusa inteiro em double.

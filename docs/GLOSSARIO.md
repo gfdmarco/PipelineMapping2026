@@ -573,7 +573,7 @@ Desde a Fase 6 (item 4), os valores de ajuste de cada nó (limiares, tempos, tax
 - Double sempre com ponto decimal (`10.0`, não `10`): o Humble recusa inteiro em parâmetro double e o nó não sobe.
 - O que vem do launch passa por cima do YAML: tópicos, `use_sim_time`, `mapa`, a fiação do `troca_v2` (`modo`, `ao_vivo`, `troca_max_s`, `esperar_voltas_carnode`).
 - Andam juntos: `freeze_after_laps` (CarNode), `n_laps` (`troca_v2.yaml`) e `esperar_voltas_carnode` (`sim.launch.py`), hoje os três = 3; e a altura do LiDAR, que está no `cloud_leveler.yaml`, no `fsds_bridge.yaml` e na TF estática do launch.
-- Os `rodar_replay*.sh` sobem os nós do código-fonte, sem os YAML: rodam com os padrões do código, que são os mesmos valores.
+- Os `rodar_replay*.sh` sobem os nós do código-fonte com os mesmos YAML (`--params-file` apontando para `src/.../config/`): replay e ao vivo usam os mesmos valores.
 - As constantes das bibliotecas do CarNode (`control.py`, `coneMapper.py`, `core.py`, `localMemory.py`, `pathPlanning.py`, `globalPlanning.py`) ainda ficam no código (PR separado).
 - Onde: `config/` de cada pacote; `tests/unitarios/test_params_yaml.py` confere que toda chave é declarada no nó com o mesmo tipo.
 
