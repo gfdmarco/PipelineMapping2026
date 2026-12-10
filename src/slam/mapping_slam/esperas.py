@@ -16,7 +16,14 @@ fim_troca: encerramento ordenado da A10 v2. Se a troca para localizacao pura
     Cartographer e no troca_v2. Usado pelo sim.launch.py (ao fechar o viewer) e
     pelo tests/rodar_simulacao.sh (cleanup). Sem ROS.
 
-        fim_troca <run_dir> [--timeout 5]
+        fim_troca <run_dir> [--timeout 5] [--exigir-troca]
+        fim_troca <run_dir> --esperar-pronto [--timeout 20]
+
+    --exigir-troca (replay): sem V2_SWITCH_DONE, ou sem FINAL_DONE no prazo, e
+        erro (sai 1). Ao vivo o run pode acabar antes da troca; no replay o bag
+        inteiro passa por ela.
+    --esperar-pronto (replay.launch.py): espera o V2_READY (Cartographer assinando
+        a porta) antes do `ros2 bag play`; sai 1 no prazo ou com V2_ERROR.
 """
 import argparse
 import os
@@ -72,23 +79,55 @@ def fim_troca(argv=None):
     argv = sys.argv if argv is None else argv
     ap = argparse.ArgumentParser(prog='fim_troca')
     ap.add_argument('run_dir')
-    ap.add_argument('--timeout', type=float, default=5.0, help='s esperando o FINAL_DONE')
+    ap.add_argument('--timeout', type=float, default=5.0,
+                    help='s esperando o FINAL_DONE (ou o V2_READY, com --esperar-pronto)')
+    ap.add_argument('--esperar-pronto', action='store_true',
+                    help='so espera o V2_READY (antes do bag play no replay)')
+    ap.add_argument('--exigir-troca', action='store_true',
+                    help='sem troca ou sem consulta final = erro (replay)')
     a = ap.parse_args(argv[1:])
 
     def tem(nome):
         return os.path.exists(os.path.join(a.run_dir, nome))
 
-    if not tem('V2_SWITCH_DONE') or tem('FINAL_DONE'):
-        return 0       # sem troca, nada a consultar; ou a consulta final ja foi feita
-    open(os.path.join(a.run_dir, 'BAG_ENDED'), 'a').close()
-    fim = time.monotonic() + a.timeout
-    while not tem('FINAL_DONE') and time.monotonic() < fim:
-        time.sleep(0.2)
+    def esperar(nome):
+        fim = time.monotonic() + a.timeout
+        while not tem(nome) and not tem('V2_ERROR') and time.monotonic() < fim:
+            time.sleep(0.2)
+        return tem(nome)
+
+    def erro_troca():
+        try:
+            with open(os.path.join(a.run_dir, 'V2_ERROR')) as f:
+                return f.read().strip()
+        except OSError:
+            return ''
+
+    if a.esperar_pronto:
+        if esperar('V2_READY'):
+            print('porta pronta (V2_READY): o Cartographer assina /v2/*', flush=True)
+            return 0
+        msg = erro_troca()
+        print('ERRO: ' + ('troca_v2: ' + msg if msg else
+                          'V2_READY nao apareceu em %.0f s' % a.timeout), flush=True)
+        return 1
+
     if tem('FINAL_DONE'):
+        return 0       # a consulta final ja foi feita
+    if not tem('V2_SWITCH_DONE'):
+        if not a.exigir_troca:
+            return 0   # sem troca, nada a consultar
+        msg = erro_troca()
+        print('ERRO: o bag terminou sem a troca acontecer' + (' (troca_v2: %s)' % msg if msg else
+              ' (ver troca_v2.log e eventos_v2.jsonl)'), flush=True)
+        return 1
+    open(os.path.join(a.run_dir, 'BAG_ENDED'), 'a').close()
+    if esperar('FINAL_DONE'):
         print('consulta final da trajetoria 0 registrada', flush=True)
-    else:
-        print('(consulta final da trajetoria 0 nao terminou em %.0f s)' % a.timeout, flush=True)
-    return 0
+        return 0
+    print('%s(consulta final da trajetoria 0 nao terminou em %.0f s)'
+          % ('ERRO: ' if a.exigir_troca else '', a.timeout), flush=True)
+    return 1 if a.exigir_troca else 0
 
 
 def main_esperar_topico():
