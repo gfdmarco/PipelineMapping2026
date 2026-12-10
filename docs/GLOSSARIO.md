@@ -45,7 +45,7 @@ O roadmap v2 (22/11) organiza o trabalho em **etapas, que estão em ordem**:
 | 1 | A1: replay validado | `docs/BASELINE.md`, seção "Replay (A1)" |
 | 2 | A10 v1 no primeiro bag (`20261107_145701`) | `docs/BASELINE.md`, seção "A10 v1" |
 | 3 | A10 v1 no segundo bag (`20261122_100543`) | `docs/BASELINE.md`, seção "Etapa 3" |
-| 3B | A10 v2: a localização pura unida ao pipeline | `docs/BASELINE.md`, seções "A10 v2"; `src/slam/localizacao/` |
+| 3B | A10 v2: a localização pura unida ao pipeline | `docs/BASELINE.md`, seções "A10 v2"; `src/slam/mapping_slam/` |
 | 4 | Trajetória e planejador, em 8 [fases](#fases-da-etapa-4). O BASELINE conclui que a causa dos cones derrubados é a trajetória e a deixa para a Etapa 4. Começa depois dos testes da migração | cabeçalhos de `tests/rodar_lote.sh` e `tests/analysis/tabela_voltas.py`; `tests/unitarios/test_planner_*.py` |
 | 5 | Contrato de cones Percepção → Mapeamento (`PoseArray` com carimbo), aplicado no CarNode pelo PR #3 | `docs/INTERFACES.md`, `tests/unitarios/test_contrato_offline.py` |
 | 6 | Migração do `Mapping2026` para `mapping_cartographer` + `mapping_engine`, de 08/12 | `PLANO_MIGRACAO.md` (local, fora do git) e as notas no topo do `docs/BASELINE.md` e dos `docs/registros/` |
@@ -89,7 +89,7 @@ As fases do `PLANO_MIGRACAO.md`, que é um arquivo local da raiz e fica fora do 
 
 As duas execuções separadas da [A10 v1](#a10-v1-e-a10-v2). A **Fase A** mapeia e pausa o bag no fim da volta 3, que é detectado pelo GT. A **Fase B** recomeça o bag com `--start-offset` e o Cartographer em localização pura. Os runs ficam em `runs/fase_a_*` e `runs/fase_b_*`. O `fase_b_20261107_145701_20261122_014626` é a referência do `compare_v2.py`.
 
-- Onde: `docs/registros/localizacao_v1.md`, `src/slam/localizacao/fase_b_start.py`.
+- Onde: `docs/registros/localizacao_v1.md`, `src/slam/mapping_slam/fase_b_start.py`.
 - Atenção: no BASELINE, "T3 = 231,5 s" na Fase A é o **instante do fim da volta 3**, não o teste [T3](TESTES.md#t3-ao-vivo-5-voltas-cada).
 
 ### A1
@@ -102,7 +102,7 @@ A [atividade](#atividades-a0-a-a11-roadmap-v1) de replay, que virou a Etapa 1 ("
 
 A [atividade](#atividades-a0-a-a11-roadmap-v1) "localização pura depois da volta 3": mapear nas voltas 1 a 3 e depois só localizar no mapa pronto. Ele teve duas versões, a [v1 e a v2](#a10-v1-e-a10-v2): a v1 ocupou as Etapas 2 e 3, e a v2, a Etapa 3B.
 
-- Onde: `docs/BASELINE.md` (seções "A10 v1" e "A10 v2"), `src/slam/localizacao/`.
+- Onde: `docs/BASELINE.md` (seções "A10 v1" e "A10 v2"), `src/slam/mapping_slam/`.
 
 ### T0, T1, T2, T3 e T4
 
@@ -183,7 +183,7 @@ Duas coisas com o mesmo nome:
 
 O modo do Cartographer em que ele para de criar submapas novos e só se localiza no mapa já feito. Resolve a degradação das voltas finais: no run de 17 voltas, o erro das voltas 13 a 17 caiu de 18–25 m para 0,38–0,66 m. Ver [A10](#a10).
 
-- Onde: `src/slam/config/fsds_cartographer_localization.lua` (`pure_localization_trimmer`), `src/slam/localizacao/troca_v2.py`.
+- Onde: `src/slam/config/fsds_cartographer_localization.lua` (`pure_localization_trimmer`), `src/slam/mapping_slam/troca_v2.py`.
 - Desde a Fase 6, item 1 (10/12), é o **padrão** do `tests/rodar_simulacao.sh`: todo run troca sozinho depois da volta 3. A antiga opção `--localizacao` agora dá erro, e o `rodar_lote.sh` não tem mais `--sem-localizacao`. Se a troca abortar antes do finish, o run avisa e segue mapeando. A coluna `localizacao` do [voltas.csv](#voltascsv) diz se cada volta foi feita na maior parte em localização pura.
 
 ### A10 v1 e A10 v2
@@ -193,7 +193,7 @@ As duas versões da [A10](#a10):
 - **v1 (22/11):** duas execuções ([Fase A e Fase B](#fase-a-e-fase-b-a10-v1)), com o fim da volta 3 detectado pelo GT. Só serve para replay.
 - **v2 (07/12):** troca automática numa execução só, com o bag tocando sem parar. Decide só pela pose do Cartographer, sem GT, e por isso funciona ao vivo. Feita pelo [`troca_v2.py`](#troca_v2-e-porta).
 
-- Onde: `docs/registros/localizacao_v1.md`, `src/slam/localizacao/README.md`.
+- Onde: `docs/registros/localizacao_v1.md`, `src/slam/README.md`.
 
 ### Modo a e modo b
 
@@ -202,7 +202,7 @@ Os dois desenhos da troca na v2 (`--modo a|b` do `rodar_replay_localizacao.sh`, 
 - **Modo a:** `finish_trajectory` + `write_state` + reinício do Cartographer com `-load_frozen_state`. A [trajetória 0](#trajetória-0-e-trajetória-1) fica FROZEN e o carro passa segundos sem `map->odom`.
 - **Modo b:** `finish_trajectory` + `start_trajectory` no mesmo nó. A trajetória 0 fica FINISHED e continua sendo otimizada; o carro passa ~0,1–0,3 s sem `map->odom`. **É o que vale desde 07/12**, e o único que roda ao vivo.
 
-- Onde: `src/slam/localizacao/README.md`, seção "Os dois desenhos".
+- Onde: `src/slam/README.md`, seção "Os dois desenhos".
 
 ### Trajetória 0 e trajetória 1
 
@@ -218,13 +218,13 @@ O `troca_v2.py` faz a troca automática da A10 v2. Ele funciona como uma **porta
 - **Ao vivo:** sobe em todo `rodar_simulacao.sh` com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`).
 - Se a troca abortar antes do finish, o run segue mapeando ([sentinela](#sentinelas-da-troca-v2_) `V2_ABORTADA`).
 
-- Onde: `src/slam/localizacao/troca_v2.py`, `tests/rodar_simulacao.sh`, `tests/rodar_replay_localizacao.sh`.
+- Onde: `src/slam/mapping_slam/troca_v2.py`, `tests/rodar_simulacao.sh`, `tests/rodar_replay_localizacao.sh`.
 
 ### Janela de 2,5 m
 
 O apelido do parâmetro `POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher.linear_search_window = 2.5` (m). É o tamanho da busca local dos loop closures; o padrão do lua de mapeamento é 7 m. Com 7 m, 11–15% dos vínculos entre as trajetórias 1 e 0 casavam o cone vizinho (erros de ~3,5–4,7 m e ~7,3–8,7 m, um e dois espaçamentos de cone). O risco conhecido: uma pose inicial com erro acima de 2,5 m deixa de ser corrigida pela busca local.
 
-- Onde: `src/slam/config/fsds_cartographer_janela25.lua`, `src/slam/localizacao/README.md` ("Teste: janela de busca de 2,5 m").
+- Onde: `src/slam/config/fsds_cartographer_janela25.lua`, `src/slam/README.md` ("Teste: janela de busca de 2,5 m").
 
 ### min_score
 
@@ -250,9 +250,9 @@ O nó que **nivela a nuvem do LiDAR** pelo plano do chão antes do Cartographer.
 
 ### ground_filter
 
-O algoritmo usado pelo `cloud_leveler`: ajusta z = a·x + b·y + c por mínimos quadrados com rejeição iterativa (o chão é ~98% da nuvem) e troca o z pela altura acima desse plano. Existe em duas cópias: a do pacote e a de `src/simulacao/`, usada pela ponte. A unificação está prevista na Fase 6, item 2.
+O algoritmo usado pelo `cloud_leveler`: ajusta z = a·x + b·y + c por mínimos quadrados com rejeição iterativa (o chão é ~98% da nuvem) e troca o z pela altura acima desse plano. Cópia única no `autonomous_vehicle` desde a Fase 6, item 2; a ponte do FSDS importa de lá.
 
-- Onde: `level_cloud` em `src/pipeline/autonomous_vehicle/autonomous_vehicle/ground_filter.py` e em `src/simulacao/ground_filter.py`.
+- Onde: `level_cloud` em `src/pipeline/autonomous_vehicle/autonomous_vehicle/ground_filter.py`.
 
 ### odom2d
 
@@ -264,7 +264,7 @@ O nó que republica a odometria da INS (`/imu/odometry`) em `/mapping/odom_2d` c
 
 A **INS** é o sensor inercial com GPS do carro, um SBG Ellipse2-D. Ela publica `/imu/odometry` e a TF `odom → base_link`. Na simulação, o **`sbg_mock.py`** faz o papel do driver, com os mesmos tópicos e TFs. O modelo de erro é escolhido por `INS_ERROR`: `ins` (padrão, erros do Ellipse2-D), `drift` (deriva antiga) ou `gt` (perfeita). O CarNode freia se ficar mais de `ins_timeout_s` = 0,2 s sem INS (evento `ins_stale`).
 
-- Onde: `src/simulacao/sbg_mock.py` e `sbg_mock.yaml`; `docs/TESTE_FSDS.md`, seção "INS".
+- Onde: `src/simulacao/mapping_simulacao/sbg_mock.py` e `src/simulacao/config/sbg_mock.yaml`; `docs/TESTE_FSDS.md`, seção "INS".
 
 ### Fila do SLAM global
 
@@ -485,19 +485,19 @@ O controle:
 
 Formula Student Driverless Simulator, o simulador em que tudo roda hoje. Fornece LiDAR, câmera, GT e o [referee](#referee). As pistas são `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`. No `docs/BASELINE.md` e nos `docs/registros/`, o `CompetitionMap1` aparece com o nome antigo "CompetitionDayMap1".
 
-- Onde: no [`mapping_engine`](#mapping_engine); a ponte com o ROS é `src/simulacao/main.py`.
+- Onde: no [`mapping_engine`](#mapping_engine); a ponte com o ROS é `src/simulacao/mapping_simulacao/main.py`.
 
 ### referee
 
 O juiz do FSDS: conta voltas, tempos e cones derrubados. A ponte lê o referee e grava os eventos `referee` (1 Hz) e [`lap_summary`](#lap_summary) no `fsdsBridge.jsonl`.
 
-- Onde: `src/simulacao/main.py`, `src/simulacao/lap_summary.py`.
+- Onde: `src/simulacao/mapping_simulacao/main.py`, `src/simulacao/mapping_simulacao/lap_summary.py`.
 
 ### doo (cones derrubados)
 
 **Down Or Out**, termo da Formula Student: cone derrubado ou fora da posição. É o contador do referee do FSDS (`doo_counter`). Aparece como `doo` (acumulado), `doo_lap` (na volta), `doo_total` e `doo_apos_ultima_volta` (derrubados depois da última volta completa, normalmente na frenagem). Como o referee só dá o acumulado, quando duas voltas fecham na mesma leitura os cones vão para a primeira e a linha sai com `ambiguo=True`.
 
-- Onde: `src/simulacao/lap_summary.py`, `src/simulacao/main.py`; coluna `cones_volta` do [voltas.csv](#voltascsv).
+- Onde: `src/simulacao/mapping_simulacao/lap_summary.py`, `src/simulacao/mapping_simulacao/main.py`; coluna `cones_volta` do [voltas.csv](#voltascsv).
 
 ### mapping_engine
 
@@ -627,7 +627,7 @@ O primeiro e o último evento de cada processo:
 - **`run_start` do CarNode:** guarda o tópico dos cones, os parâmetros do detector de volta, da INS e da memória, o `planner` (PlannerParams), o `commit`, o [`codigo_alterado`](#codigo_alterado) e o `mapa`.
 - **`run_end` da ponte:** guarda o `doo` final, as voltas e o `doo_apos_ultima_volta`.
 
-- Onde: `carNode.py`, `src/simulacao/main.py`.
+- Onde: `carNode.py`, `src/simulacao/mapping_simulacao/main.py`.
 
 ### frame e ctl
 
@@ -700,7 +700,7 @@ A trajetória não saiu, e o carro fica com a anterior ou continua em EXPLORE. O
 
 Um por volta do **referee**, no `fsdsBridge.jsonl`. Campos: `lap`, `lap_time` (s), `doo_lap`, `doo_total`, `fonte` e `ambiguo`. O sim2d grava o mesmo evento. O `rodar_lote.sh` conta esses eventos para saber quando parar.
 
-- Onde: `src/simulacao/lap_summary.py`.
+- Onde: `src/simulacao/mapping_simulacao/lap_summary.py`.
 
 ### slam_status, loop_closure e map_odom_jump
 
@@ -730,4 +730,4 @@ São arquivos vazios ou com uma mensagem, na pasta do run, que o `troca_v2.py` e
 
 Os eventos detalhados ficam em `eventos_v2.jsonl`.
 
-- Onde: `src/slam/localizacao/troca_v2.py`; `vigia_a10` no `tests/rodar_simulacao.sh`.
+- Onde: `src/slam/mapping_slam/troca_v2.py`; `vigia_a10` no `tests/rodar_simulacao.sh`.

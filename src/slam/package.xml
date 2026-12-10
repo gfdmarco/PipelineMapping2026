@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mapping_slam</name>
+  <version>0.0.0</version>
+  <description>SLAM: configuracao do Cartographer 2D (.lua) e troca automatica para localizacao pura (A10 v2)</description>
+  <maintainer email="gfdmarco@users.noreply.github.com">gfdmarco</maintainer>
+  <license>AGPL-3.0-only</license>
+
+  <exec_depend>cartographer_ros</exec_depend>
+  <exec_depend>cartographer_ros_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <!-- Sem rosbag2_interfaces de proposito: so o fase_b_start.py (replay da v1, no PC)
+       usa, e os servicos do player nao existem no Foxy. O troca_v2 nao importa o
+       fase_b_start (funcoes de pose no pose_util.py). -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

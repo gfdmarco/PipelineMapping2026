@@ -59,9 +59,8 @@ from geometry_msgs.msg import TransformStamped, TwistStamped
 from sensor_msgs.msg import Imu, NavSatFix, NavSatStatus
 from tf2_ros import TransformBroadcaster, StaticTransformBroadcaster
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from telemetry import Telemetry  # noqa: E402
-import sbg_model as M  # noqa: E402
+from autonomous_vehicle.telemetry import Telemetry
+from mapping_simulacao import sbg_model as M
 
 
 def _raiz():

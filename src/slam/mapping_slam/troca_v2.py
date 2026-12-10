@@ -93,12 +93,12 @@ from cartographer_ros_msgs.msg import StatusCode, TrajectoryStates
 from cartographer_ros_msgs.srv import (FinishTrajectory, GetTrajectoryStates,
                                        StartTrajectory, TrajectoryQuery, WriteState)
 
-from svc_util_mt import StepError, call, call_once, wait_until
+from mapping_slam.svc_util_mt import StepError, call, call_once, wait_until
+# Funcoes de pose 3D da v1, movidas sem mudanca do fase_b_start para o pose_util
+# (o fase_b_start puxa o rosbag2_interfaces, que nao existe no Foxy)
+from mapping_slam.pose_util import pose_compose, pose_inverse, pose_msg_to_arrays
 
-# Funcoes de pose 3D da v1 (reaproveitadas sem editar o arquivo), na mesma pasta.
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-from fase_b_start import pose_compose, pose_inverse, pose_msg_to_arrays  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))   # padrao do loc_config_dir: ../config
 
 STEP_TIMEOUT_S = 20.0
 FROZEN_POLL_TIMEOUT_S = 0.5     # cada /get_trajectory_states do laco do modo a

@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mapping_simulacao</name>
+  <version>0.0.0</version>
+  <description>Simulacao no FSDS: ponte do FSDS (LiDAR, cones, GT, referee) e INS simulada (sbg_mock). So roda no PC.</description>
+  <maintainer email="gfdmarco@users.noreply.github.com">gfdmarco</maintainer>
+  <license>AGPL-3.0-only</license>
+
+  <!-- telemetry e ground_filter vem daqui. O contrario nunca: o carro nao depende da simulacao -->
+  <exec_depend>autonomous_vehicle</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <!-- cartographer_ros_msgs (LandmarkList) so com publish_landmarks=True; vem com o mapping_slam -->
+  <!-- fsds (biblioteca) e o modelo YOLO vem do mapping_engine, fora do rosdep -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

@@ -394,7 +394,7 @@ def run_one(cfg):
             # (ignora o 1o cruzamento: o carro nasce 2 m antes do indice 0)
             gt_laps += 1
             gtl.event("gt_lap", lap=gt_laps, lap_time=clock["t"] - gt_lap_t)
-            # mesmo evento do bridge do FSDS (src/simulacao/lap_summary.py); aqui a
+            # mesmo evento do bridge do FSDS (src/simulacao/mapping_simulacao/lap_summary.py); aqui a
             # contagem por volta e exata (cada cone_hit ja sabe a volta)
             tele.event("lap_summary", lap=gt_laps, lap_time=clock["t"] - gt_lap_t,
                        doo_lap=doo_lap, doo_total=int(hit.sum()), fonte="sim2d")

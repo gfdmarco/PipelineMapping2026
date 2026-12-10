@@ -72,7 +72,7 @@ Abra o FSDS na pista e espere ela carregar antes de cada run. Para registrar o n
 - o bag abre com `ros2 bag info`;
 - depois de encerrar, isto não mostra nada:
   ```bash
-  pgrep -af "cartographer_node|autonomous_vehicle|simulacao/|monitores/|troca_v2|static_transform"
+  pgrep -af "cartographer_node|autonomous_vehicle|mapping_simulacao|mapping_slam|simulacao/|monitores/|troca_v2|static_transform"
   ```
 
 Os números de referência (faixa de cones derrubados e RMSE) vêm dos runs de 08/12, todos com a troca para localização pura, o mesmo comportamento padrão de hoje.

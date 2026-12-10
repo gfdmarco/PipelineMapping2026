@@ -16,8 +16,8 @@ def _raiz():
 
 ROOT = _raiz()
 ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
-sys.path.insert(0, os.path.join(ROOT, 'src', 'simulacao'))
-from ground_filter import level_cloud
+sys.path.insert(0, os.path.join(ROOT, 'src', 'pipeline', 'autonomous_vehicle'))
+from autonomous_vehicle.ground_filter import level_cloud
 src, dst = sys.argv[1], sys.argv[2]
 f, g = open(src, 'rb'), open(dst, 'wb'); fails = 0; band = []; pitch = []
 while True:

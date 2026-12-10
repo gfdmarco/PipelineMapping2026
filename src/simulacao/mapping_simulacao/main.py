@@ -39,10 +39,11 @@ from geometry_msgs.msg import PoseArray, Pose
 from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Float32MultiArray
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from telemetry import Telemetry  # noqa: E402  (copia de autonomous_vehicle/telemetry.py)
-from lap_summary import LapSummarizer  # noqa: E402
-from ground_filter import level_cloud  # noqa: E402
+# telemetry e ground_filter: a copia unica fica no autonomous_vehicle (o pacote do
+# carro); a simulacao depende dele, nunca o contrario
+from autonomous_vehicle.telemetry import Telemetry
+from autonomous_vehicle.ground_filter import level_cloud
+from mapping_simulacao.lap_summary import LapSummarizer
 
 
 def _raiz():

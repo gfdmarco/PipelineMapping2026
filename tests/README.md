@@ -17,11 +17,11 @@ Validação de uma mudança: os testes T0 a T4 (definições, comandos e critér
 ./rodar_simulacao.sh [opções]
 ```
 
-Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link→imu_link`, a ponte com o FSDS (`src/simulacao/main.py`), a INS simulada (`sbg_mock.py`), espera a INS alinhar (até 60 s), sobe `odom2d`, `cloud_leveler`, o Cartographer, o `ros2 bag record`, o `loop_monitor`, o `viz_node`, o CarNode e o `map_viewer`. Antes de começar, ele encerra os processos que sobraram de um run anterior.
+Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link→imu_link`, a ponte com o FSDS (`src/simulacao/mapping_simulacao/main.py`), a INS simulada (`sbg_mock.py`), espera a INS alinhar (até 60 s), sobe `odom2d`, `cloud_leveler`, o Cartographer, o `ros2 bag record`, o `loop_monitor`, o `viz_node`, o CarNode e o `map_viewer`. Antes de começar, ele encerra os processos que sobraram de um run anterior.
 
 | Opção | O que faz |
 |---|---|
-| (nenhuma) | pipeline completo, com o CarNode dirigindo. Sempre com a troca para localização pura (A10 v2): mapeia as voltas 1 a 3 e troca sozinho (modo b, `fsds_cartographer_janela25.lua`). Se a troca abortar antes do finish, avisa e segue mapeando. Detalhes em `src/slam/localizacao/README.md`. A antiga opção `--localizacao` agora dá erro |
+| (nenhuma) | pipeline completo, com o CarNode dirigindo. Sempre com a troca para localização pura (A10 v2): mapeia as voltas 1 a 3 e troca sozinho (modo b, `fsds_cartographer_janela25.lua`). Se a troca abortar antes do finish, avisa e segue mapeando. Detalhes em `src/slam/README.md`. A antiga opção `--localizacao` agora dá erro |
 | `--no-car` | sem CarNode: o carro fica parado ou você dirige pelo teclado |
 | `--no-viewer` | sem o `map_viewer` (matplotlib), para runs longos. Encerra com Ctrl+C |
 | `--no-bag` | não grava o rosbag (a gravação ocupa ~0,5 MB/s) |
@@ -157,7 +157,7 @@ python3 unitarios/test_contrato_offline.py --alvo novo
 | `ECONNREFUSED` e `Retry connection over the limit` na ponte | O FSDS não estava aberto ou a pista ainda não tinha carregado. Encerre, espere a pista carregar e rode de novo |
 | `ERRO: .../mapping_engine/... nao encontrado` | O `mapping_engine` não está ao lado desta pasta. Clone-o lá ou defina `MAPPING_ENGINE_DIR` |
 | `ERRO: --localizacao nao existe mais` | A troca para localização pura agora é o padrão: rode sem a opção |
-| `ERRO: a localizacao pura (A10 v2) precisa de ...` | Falta um arquivo de `src/slam/localizacao` ou de `src/slam/config` |
+| `ERRO: a localizacao pura (A10 v2) precisa de ...` | Falta um arquivo de `src/slam/mapping_slam` ou de `src/slam/config` |
 | `AVISO: /imu/odometry nao apareceu em 60 s` | A INS simulada não alinhou. Veja `runs/<data_hora>/sbg_mock.log` |
 | `[EV ins_stale]` e o carro freado nos primeiros segundos | Normal: a INS leva 5 s para alinhar (`nav_position_delay_s`) |
 | Duas trajetórias no viewer (a "teia de aranha") | Sobrou um `cartographer_node` de outro run. O script encerra as sobras ao começar. Confira com `pgrep -af cartographer_node` |

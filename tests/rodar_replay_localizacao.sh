@@ -1,7 +1,7 @@
 #!/bin/bash
 # rodar_replay_localizacao.sh -- A10 v2: mapeia e troca para localizacao pura NUMA EXECUCAO SO,
 # com o bag tocando do inicio ao fim, sem pausa e sem --start-offset. Quem
-# decide e executa a troca e o troca_v2.py (sem GT); ver src/slam/localizacao/README.md.
+# decide e executa a troca e o troca_v2.py (sem GT); ver src/slam/README.md.
 #
 # Uso:
 #   ./rodar_replay_localizacao.sh --modo a|b [--lua arquivo.lua] [pasta_do_bag]
@@ -23,7 +23,8 @@ export MAPPING_ENGINE_DIR="${MAPPING_ENGINE_DIR:-$(dirname "$MAPPING_ROOT")/mapp
 M="$MAPPING_ROOT"
 REPLAY_DIR="$SCRIPT_DIR/replay"           # odom_tf_replay.py, static_tf_replay.py, qos_overrides.yaml
 CONFIG_DIR="$M/src/slam/config"          # os 3 lua
-LOC_PY_DIR="$M/src/slam/localizacao"     # troca_v2.py, fase_b_start.py
+SLAM_PKG="$M/src/slam"                   # pacote mapping_slam, rodado do codigo-fonte (PYTHONPATH)
+LOC_PY_DIR="$SLAM_PKG/mapping_slam"      # troca_v2.py, pose_util.py
 PIPE="$M/src/pipeline/autonomous_vehicle"
 WAIT_S=20
 
@@ -57,7 +58,7 @@ if [ -n "$MAP_LUA_ARG" ]; then
 fi
 LOC_LUA="$CONFIG_DIR/fsds_cartographer_localization.lua"
 for f in "$MAP_DIR/$MAP_BASE" "$LOC_LUA" "$REPLAY_DIR/static_tf_replay.py" \
-         "$LOC_PY_DIR/fase_b_start.py" "$LOC_PY_DIR/troca_v2.py"; do
+         "$LOC_PY_DIR/pose_util.py" "$LOC_PY_DIR/troca_v2.py"; do
   [ -f "$f" ] || { echo "ERRO: $f nao encontrado"; exit 1; }
 done
 
@@ -82,7 +83,8 @@ echo "=== RUN_DIR: $OUT  (modo $MODO, lua de mapeamento $MAP_DIR/$MAP_BASE, bag 
 PATTERNS=(
   "cartographer_occupancy_grid_node"
   "cartographer_node"
-  "localizacao/troca_v2.py"
+  "mapping_slam.troca_v2"
+  "localizacao/troca_v2.py"   # caminho antigo (antes dos pacotes, Fase 6): so sobras
   "replay/static_tf_replay.py"
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
@@ -241,7 +243,8 @@ ros2 bag record -o "$OUT/v2_tf" /tf /tracked_pose \
     < /dev/null > "$OUT/tf_record.log" 2>&1 &
 
 echo "=== troca_v2.py (modo $MODO) ==="
-python3 "$LOC_PY_DIR/troca_v2.py" --ros-args -p use_sim_time:=true \
+PYTHONPATH="$SLAM_PKG:$PYTHONPATH" python3 -c "from mapping_slam.troca_v2 import main; main()" \
+    --ros-args -p use_sim_time:=true \
     -p modo:="$MODO" -p out_dir:="$OUT" \
     -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:=fsds_cartographer_localization.lua \
     > "$OUT/troca_v2.log" 2>&1 &
