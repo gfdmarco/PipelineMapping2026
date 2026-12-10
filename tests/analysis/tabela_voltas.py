@@ -16,6 +16,11 @@ COLUNAS_INICIO = ["run_id", "origem", "mapa", "commit", "codigo_alterado", "loca
                   "slam", "noise_level", "n_cones_gt", "volta", "modo", "aggr"]
 COLUNAS_FIM = ["cones_volta", "tempo_volta", "ambiguo", "saiu_pista", "dnf", "obs_folga_min"]
 
+# Folga (s) ao comparar tempos do referee (fsdsBridge, lido a ~1 Hz) com os do carNode:
+# o carro fecha a volta, reconstroi a trajetoria e troca de modo alguns decimos antes ou
+# depois do referee. Bem menor que qualquer volta (>= ~30 s).
+FOLGA_S = 2.0
+
 
 def ler_argumentos() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -106,12 +111,36 @@ def info_run(pasta: Path, origem: str, carro: pd.DataFrame, eventos_sim: pd.Data
     if origem == "fsds":
         info["slam"] = "cartographer"
         info["noise_level"] = None
-        info["localizacao"] = (pasta / "V2_SWITCH_DONE").exists()
     else:
         info["slam"] = start.get("slam")
         info["noise_level"] = start.get("noise_level")
-        info["localizacao"] = None
     return info
+
+
+def tempo_troca_v2(pasta: Path) -> float | None:
+    """t (parede) em que a localizacao pura comecou (start_ok do troca_v2), ou None."""
+    eventos = filtrar(ler_eventos(pasta / "eventos_v2.jsonl"), "start_ok")
+    if eventos.empty or "t_wall" not in eventos.columns:
+        return None
+    return float(eventos["t_wall"].min())
+
+
+def acrescentar_localizacao(voltas: pd.DataFrame, origem: str, pasta: Path) -> pd.DataFrame:
+    """localizacao POR VOLTA (so FSDS): True se a volta foi feita na maior parte em
+    localizacao pura, isto e, a troca (start_ok) saiu ate a METADE da volta. O troca_v2
+    espera o carro fechar a volta N e depois procura uma reta, entao a troca pode sair
+    varios segundos dentro da volta N+1. Troca feita mas sem start_ok no log -> vazio
+    (nao da para saber em que volta)."""
+    if origem != "fsds":
+        return voltas.assign(localizacao=None)
+    if not (pasta / "V2_SWITCH_DONE").exists():
+        return voltas.assign(localizacao=False)
+    t_troca = tempo_troca_v2(pasta)
+    if t_troca is None:
+        print(f"aviso: {pasta} tem V2_SWITCH_DONE mas nenhum start_ok em eventos_v2.jsonl")
+        return voltas.assign(localizacao=None)
+    meio = voltas["t"] - voltas["tempo_volta"] / 2
+    return voltas.assign(localizacao=(t_troca <= meio))
 
 
 def voltas_do_run(origem: str, carro: pd.DataFrame, eventos_sim: pd.DataFrame) -> pd.DataFrame | None:
@@ -130,27 +159,46 @@ def voltas_do_run(origem: str, carro: pd.DataFrame, eventos_sim: pd.DataFrame) -
 
 
 def acrescentar_trajetoria(voltas: pd.DataFrame, carro: pd.DataFrame) -> pd.DataFrame:
-    """aggr e folga da trajetoria em uso no FIM de cada volta (ultimo traj_build antes)."""
+    """aggr e folga da trajetoria em uso no FIM de cada volta: ultimo traj_build ate
+    FOLGA_S antes do fim pelo referee (o build da volta seguinte sai quando o CARRO fecha
+    a volta, que pode ser um pouco antes do referee). Voltas de EXPLORE nao usam
+    trajetoria: aggr e folga vazios. Precisa da coluna modo (acrescentar_modo antes)."""
+    if "modo" not in voltas.columns:
+        raise ValueError("acrescentar_trajetoria precisa da coluna modo (rode acrescentar_modo antes)")
     builds = filtrar(carro, "traj_build")
     if builds.empty:
         return voltas.assign(aggr=np.nan, obs_folga_min=np.nan)
     builds = (builds.reindex(columns=["t", "aggr", "folga_min_m"])
               .rename(columns={"folga_min_m": "obs_folga_min"})
+              .astype({"t": float})                  # merge_asof exige o mesmo tipo
               .sort_values("t"))
-    return pd.merge_asof(voltas, builds, on="t", direction="backward")
+    voltas = voltas.astype({"t": float})
+    voltas["t_busca"] = voltas["t"] - FOLGA_S
+    voltas = pd.merge_asof(voltas, builds.rename(columns={"t": "t_busca"}),
+                           on="t_busca", direction="backward").drop(columns=["t_busca"])
+    voltas.loc[voltas["modo"] == "EXPLORE", ["aggr", "obs_folga_min"]] = np.nan
+    return voltas
 
 
 def acrescentar_modo(voltas: pd.DataFrame, carro: pd.DataFrame) -> pd.DataFrame:
-    """EXPLORE se a volta terminou antes da primeira troca para TRACK; senao TRACK."""
+    """EXPLORE nas voltas ate a da primeira troca para TRACK; TRACK nas seguintes.
+
+    A troca sai quando a trajetoria pre_lap1 fica pronta, ANTES de o referee fechar a
+    volta de exploracao; por isso nao se compara o t da troca com o fim da volta. O
+    mode_switch traz lap = voltas que o carro ja tinha fechado: a volta lap+1 e a que
+    terminou em EXPLORE. Log sem o campo: volta que acabou ate FOLGA_S depois da troca."""
     trocas = filtrar(carro, "mode_switch")
     if not trocas.empty and "to" in trocas.columns:
         trocas = trocas[trocas["to"] == "TRACK"]
     if trocas.empty:
-        voltas["modo"] = "EXPLORE"
-        return voltas
-    t_track = trocas["t"].min()
-    voltas["modo"] = np.where(voltas["t"] < t_track, "EXPLORE", "TRACK")
-    return voltas
+        return voltas.assign(modo="EXPLORE")
+    troca = trocas.sort_values("t").iloc[0]
+    lap = troca.get("lap")
+    if lap is not None and pd.notna(lap):
+        explore = voltas["volta"] <= int(lap) + 1
+    else:
+        explore = voltas["t"] < troca["t"] + FOLGA_S
+    return voltas.assign(modo=np.where(explore, "EXPLORE", "TRACK"))
 
 
 def acrescentar_sim2d(voltas: pd.DataFrame, origem: str, eventos_sim: pd.DataFrame) -> pd.DataFrame:
@@ -193,8 +241,9 @@ def processar_run(pasta: Path) -> pd.DataFrame | None:
         print(f"aviso: {pasta} sem lap_summary (run antigo?); pulado")
         return None
 
-    voltas = acrescentar_trajetoria(voltas, carro)
     voltas = acrescentar_modo(voltas, carro)
+    voltas = acrescentar_trajetoria(voltas, carro)
+    voltas = acrescentar_localizacao(voltas, origem, pasta)
     voltas = acrescentar_sim2d(voltas, origem, eventos_sim)
 
     parcial = linha_parcial(origem, eventos_sim)

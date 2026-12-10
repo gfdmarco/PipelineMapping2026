@@ -31,16 +31,24 @@ def escrever(arquivo: Path, eventos: list[dict], linha_cortada: bool = False) ->
 
 
 def run_fsds(pasta: Path, doo_apos: int = 0, com_mode_switch: bool = True,
-             localizacao: bool = True) -> Path:
-    """Run do FSDS com 3 voltas; troca para TRACK entre o fim da volta 1 e o da 2."""
+             localizacao: bool = True, lap_no_switch: bool = True,
+             start_ok: bool = True, t_start_ok: float = 269, t_build_lap2: float = 270) -> Path:
+    """Run do FSDS com 3 voltas, na ORDEM DO LOG REAL (runs/20261209_160613):
+    pre_lap1 e mode_switch saem ~1 s ANTES do referee fechar a volta 1 (EXPLORE);
+    o build de cada volta sai depois do lap_summary dela; a troca para localizacao
+    (start_ok) sai logo depois do fim da volta 2, entao so a volta 3 e em localizacao."""
     carro = [
         {"t": 100, "ev": "run_start", "commit": "abc1234", "codigo_alterado": False,
          "mapa": "TrainingMap", "planner": PLANNER},
-        {"t": 180, "ev": "traj_build", "aggr": 0.0, "folga_min_m": 1.43},
-        {"t": 270, "ev": "traj_build", "aggr": 0.25, "folga_min_m": 1.53},
+        {"t": 183.0, "ev": "traj_build", "reason": "pre_lap1", "aggr": 0.0, "folga_min_m": 1.01},
+        {"t": 186, "ev": "traj_build", "reason": "lap1", "aggr": 0.0, "folga_min_m": 1.43},
+        {"t": t_build_lap2, "ev": "traj_build", "reason": "lap2", "aggr": 0.25, "folga_min_m": 1.53},
     ]
     if com_mode_switch:
-        carro.append({"t": 190, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK"})
+        troca = {"t": 183.1, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK"}
+        if lap_no_switch:
+            troca["lap"] = 0
+        carro.insert(2, troca)
     escrever(pasta / "carNode.jsonl", carro, linha_cortada=True)
     escrever(pasta / "fsdsBridge.jsonl", [
         {"t": 101, "ev": "gt_track", "cones": [[0, 0, 1, 0]] * 196},
@@ -51,6 +59,11 @@ def run_fsds(pasta: Path, doo_apos: int = 0, com_mode_switch: bool = True,
     ])
     if localizacao:
         (pasta / "V2_SWITCH_DONE").touch()
+        v2 = [{"t_sim": 101, "t_wall": 101, "ev": "pronto"}]
+        if start_ok:
+            v2.append({"t_sim": t_start_ok, "t_wall": t_start_ok, "ev": "start_ok",
+                       "trajectory_id": 1})
+        escrever(pasta / "eventos_v2.jsonl", v2)
     return pasta
 
 
@@ -59,6 +72,8 @@ def run_sim2d(pasta: Path, result: str = "completed") -> Path:
     escrever(pasta / "carNode.jsonl", [
         {"t": 0, "ev": "run_start", "commit": "abc1234", "mapa": "sim2d_42",
          "slam": "ideal", "noise_level": 0.3, "planner": PLANNER},
+        {"t": 49.8, "ev": "traj_build", "reason": "pre_lap1", "aggr": 0.0, "folga_min_m": 1.5},
+        {"t": 49.8, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK", "lap": 0},
         {"t": 50, "ev": "lap_summary", "lap": 1, "lap_time": 50.0, "doo_lap": 0, "fonte": "sim2d"},
         {"t": 100, "ev": "lap_summary", "lap": 2, "lap_time": 50.0, "doo_lap": 1, "fonte": "sim2d"},
     ])
@@ -89,7 +104,7 @@ def test_achar_runs_aceita_run_e_pasta_mae(tmp_path):
 def test_ler_eventos_pula_linha_cortada_e_arquivo_ausente(tmp_path):
     pasta = run_fsds(tmp_path / "fsds")
     eventos = tv.ler_eventos(pasta / "carNode.jsonl")
-    assert len(eventos) == 4                          # a 5a linha (cortada) foi pulada
+    assert len(eventos) == 5                          # a 6a linha (cortada) foi pulada
     assert tv.ler_eventos(pasta / "nao_existe.jsonl").empty
 
 
@@ -106,10 +121,25 @@ def test_fsds_linhas_por_volta(tmp_path):
 
 def test_fsds_modo_e_trajetoria_em_uso(tmp_path):
     tab = tv.processar_run(run_fsds(tmp_path / "fsds"))
+    # mode_switch (t=183.1) sai ANTES do fim da volta 1 (t=184): a volta 1 e EXPLORE mesmo assim
     assert list(tab["modo"]) == ["EXPLORE", "TRACK", "TRACK"]
-    # volta 2 termina em t=268, ANTES do build de t=270: ainda usa o de t=180
-    assert list(tab["aggr"]) == [0.0, 0.0, 0.25]
-    assert list(tab["obs_folga_min"]) == [1.43, 1.43, 1.53]
+    # EXPLORE nao usa trajetoria: vazio, nao o pre_lap1. Volta 2 termina em t=268, ANTES
+    # do build de t=270: usa o de t=186.
+    assert pd.isna(tab.iloc[0]["aggr"]) and pd.isna(tab.iloc[0]["obs_folga_min"])
+    assert list(tab["aggr"][1:]) == [0.0, 0.25]
+    assert list(tab["obs_folga_min"][1:]) == [1.43, 1.53]
+
+
+def test_fsds_build_da_proxima_volta_antes_do_referee(tmp_path):
+    # o carro fecha a volta 2 e reconstroi 0,5 s ANTES do referee (t=268): a volta 2
+    # ainda foi feita com a trajetoria anterior (aggr 0.0), nao com a nova
+    tab = tv.processar_run(run_fsds(tmp_path / "fsds", t_build_lap2=267.5))
+    assert list(tab["aggr"][1:]) == [0.0, 0.25]
+
+
+def test_fsds_modo_sem_lap_no_mode_switch_usa_tempo_com_folga(tmp_path):
+    tab = tv.processar_run(run_fsds(tmp_path / "fsds", lap_no_switch=False))
+    assert list(tab["modo"]) == ["EXPLORE", "TRACK", "TRACK"]
 
 
 def test_fsds_informacoes_do_run(tmp_path):
@@ -119,15 +149,35 @@ def test_fsds_informacoes_do_run(tmp_path):
     assert linha["mapa"] == "TrainingMap"
     assert linha["commit"] == "abc1234"
     assert linha["slam"] == "cartographer"
-    assert bool(linha["localizacao"]) is True
     assert linha["n_cones_gt"] == 196
     assert linha["planner_safety_margin"] == 0.9
     assert pd.isna(linha["saiu_pista"])               # nao medido no FSDS: vazio, nao 0
 
 
+def test_fsds_localizacao_por_volta(tmp_path):
+    # start_ok em t=269, 1 s depois do inicio da volta 3 (t=268): so a volta 3
+    tab = tv.processar_run(run_fsds(tmp_path / "fsds"))
+    assert list(tab["localizacao"]) == [False, False, True]
+
+
+def test_fsds_troca_tardia_conta_pela_metade_da_volta(tmp_path):
+    # volta 3 vai de t=268 a t=329 (meio em 298.5). Troca 10 s depois do inicio
+    # (reta longe da linha): volta 3 ainda e de localizacao. Troca depois do meio: nao.
+    tab = tv.processar_run(run_fsds(tmp_path / "a", t_start_ok=278))
+    assert list(tab["localizacao"]) == [False, False, True]
+    tab = tv.processar_run(run_fsds(tmp_path / "b", t_start_ok=300))
+    assert list(tab["localizacao"]) == [False, False, False]
+
+
 def test_fsds_sem_localizacao(tmp_path):
     tab = tv.processar_run(run_fsds(tmp_path / "fsds", localizacao=False))
-    assert bool(tab.iloc[0]["localizacao"]) is False
+    assert list(tab["localizacao"]) == [False, False, False]
+
+
+def test_fsds_troca_sem_start_ok_fica_vazio(tmp_path, capsys):
+    tab = tv.processar_run(run_fsds(tmp_path / "fsds", start_ok=False))
+    assert tab["localizacao"].isna().all()
+    assert "nenhum start_ok" in capsys.readouterr().out
 
 
 def test_fsds_linha_parcial(tmp_path):
@@ -153,6 +203,7 @@ def test_sim2d_saidas_e_dnf(tmp_path):
     assert list(tab["cones_volta"]) == [0, 1]
     assert list(tab["saiu_pista"]) == [0, 2]
     assert list(tab["dnf"]) == [False, False]
+    assert list(tab["modo"]) == ["EXPLORE", "TRACK"]
     assert tab.iloc[0]["noise_level"] == 0.3
     assert tab.iloc[0]["n_cones_gt"] == 10
     assert pd.isna(tab.iloc[0]["localizacao"])        # so existe no FSDS
