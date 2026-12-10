@@ -50,7 +50,7 @@ Estas são as convenções da equipe. As skills genéricas (`ros2`, `robotics-te
 - **Localização pura (A10 v2, feita em 07/12):** padrão do `tests/rodar_simulacao.sh` desde a Fase 6 (a opção `--localizacao` saiu e dá erro). Depois da 3ª volta, troca sozinho para localização (modo b, `linear_search_window` = 2,5 m). Código em `src/slam/localizacao/` e números no `docs/BASELINE.md`. Ruído de localização entre replays iguais: ±0,5 m; compare pelo erro lateral, porque o longitudinal carrega o atraso da medição. O mapa é outra régua: RMSE de 0,08 a 0,15 m nos runs de 08/12.
 - Missão EXPLORE → TRACK (`core.py`). Mapa congela ao **fechar a 3ª volta** (`freeze_after_laps=3`); o reproject continua só com as detecções das voltas 1–3, e é forçado ao fechar cada uma delas e 10 s depois do congelamento (sem isso, sobram cones duplicados). Cor dos cones corrigida pelo lado em relação à trajetória.
 - **Rota local com memória** (`localMemory.py`, 08/12): cones dos últimos 5 s até 12 m, no frame `odom`, projetados para a pose atual. Desligar: `local_memory_s:=0.0` (o Humble rejeita o inteiro 0).
-- Pistas do FSDS: TrainingMap (a de sempre) e CompetitionDayMap1 (mais difícil). Mudança no EXPLORE se valida nas duas.
+- Pistas do FSDS: TrainingMap (a de sempre) e CompetitionMap1 (mais difícil). Mudança no EXPLORE se valida nas duas.
 
 ## Threads e locks do CarNode
 

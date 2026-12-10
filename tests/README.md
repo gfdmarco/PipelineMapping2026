@@ -2,9 +2,13 @@
 
 Todos os comandos partem desta pasta (`tests/`). Os scripts acham a raiz do projeto sozinhos (`.mapping_root` ou `MAPPING_ROOT`) e o `mapping_engine` em `../mapping_engine` (ou em `MAPPING_ENGINE_DIR`). Eles carregam o ROS 2 Humble se ele ainda não estiver carregado.
 
+Termos e siglas (replay, lote, `voltas.csv`, `err_map`, T2, modo b...): [`docs/GLOSSARIO.md`](../docs/GLOSSARIO.md).
+
+Validação de uma mudança: os testes T0 a T4 (definições, comandos e critérios) estão em [`docs/TESTES.md`](../docs/TESTES.md).
+
 ## Antes de rodar no FSDS
 
-1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionDayMap1).
+1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionMap1).
 2. **Espere a pista carregar** e o carro aparecer. Se o `rodar_simulacao.sh` subir antes disso, a ponte não conecta e aparecem `ECONNREFUSED` e `Retry connection over the limit`.
 
 ## `rodar_simulacao.sh`: run ao vivo

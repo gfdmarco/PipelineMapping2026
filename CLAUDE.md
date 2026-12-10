@@ -8,7 +8,7 @@ Mapeamento da Unicamp E-Racing Driverless: Cartographer 2D, mapa de cones e miss
 - `src/slam/config/`: os 3 `.lua`. `src/slam/localizacao/`: troca para localização pura (A10 v2).
 - `src/simulacao/`: ponte com o FSDS (`main.py`) e INS simulada (`sbg_mock.py`).
 - `tests/`: `rodar_simulacao.sh`, `rodar_replay.sh`, `rodar_replay_localizacao.sh` e as pastas `monitores/`, `replay/`, `analysis/`, `offline/`, `sim2d/`, `unitarios/`. Como rodar: `tests/README.md`.
-- `docs/`: `BASELINE.md` (números e runs), `INTERFACES.md` (contrato dos cones), `TESTE_FSDS.md`, `registros/`. O histórico não é reescrito.
+- `docs/`: `BASELINE.md` (números e runs), `GLOSSARIO.md` (termos e siglas), `INTERFACES.md` (contrato dos cones), `TESTE_FSDS.md`, `registros/`. O histórico não é reescrito.
 - `runs/`: saída dos runs, fora do git. Não editar.
 - O `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) fica ao lado (`../mapping_engine`) ou em `MAPPING_ENGINE_DIR`.
 - Nenhum caminho fixo: `.sh` e `.py` acham a raiz por `.mapping_root` ou `MAPPING_ROOT`.
@@ -19,7 +19,7 @@ Mapeamento da Unicamp E-Racing Driverless: Cartographer 2D, mapa de cones e miss
 - Não alterar nada sem pedido. `git push`, `sudo` e instalação ficam com o Gabriel.
 - Se o código contradisser a skill ou um documento, o código vence: confira e avise da divergência.
 - Toda mudança de comportamento precisa de validação (run no FSDS, replay ou os dois). Diga como validar, não só o que mudar.
-- Mudança no `.lua` passa pelo `tests/offline/`. Mudança no EXPLORE se valida nas duas pistas (TrainingMap e CompetitionDayMap1).
+- Mudança no `.lua` passa pelo `tests/offline/`. Mudança no EXPLORE se valida nas duas pistas (TrainingMap e CompetitionMap1).
 - Ruído entre replays iguais: ±0,5 m. Compare pelo erro lateral.
 
 ## Regras técnicas (da skill `ros2-mapeamento`)

@@ -1,3 +1,7 @@
+> Termos e siglas deste documento (A1, A10, Fase A/B, modo a/b, err_map, alinhado, DOO, fila do SLAM global...): [`GLOSSARIO.md`](GLOSSARIO.md).
+>
+> Pista: "CompetitionDayMap1", neste documento, é o mapa `CompetitionMap1` do FSDS (o nome que o `--mapa` aceita).
+
 > **Nota (Etapa 6, migração de 08/12/2026):** este registro é anterior à migração e não foi reescrito. Os caminhos citados são os do `Mapping2026`. Correspondência com o `mapping_cartographer`:
 >
 > | Antes | Agora |
