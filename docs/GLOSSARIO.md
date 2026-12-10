@@ -83,7 +83,7 @@ As fases do `PLANO_MIGRACAO.md`, que é um arquivo local da raiz e fica fora do 
 | 3 | `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) |
 | 4 | Documentação |
 | 5 | Testes [T0 a T4](TESTES.md) |
-| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2 (mergeado em 10/12, PR #12): `slam` e `simulacao` viraram os pacotes `mapping_slam` e `mapping_simulacao`, e `telemetry.py`/`ground_filter.py` ficaram numa cópia só, no `autonomous_vehicle`. Item 3: launch files, em dois PRs: `fase6/launch` (`slam.launch.py`, `sim.launch.py`, `rodar_simulacao.sh` e `rodar_lote.sh` chamando o launch) e depois `fase6/replay-launch` (`replay.launch.py`). Item 4: constantes para YAML. Limite: 19/12 |
+| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2 (mergeado em 10/12, PR #12): `slam` e `simulacao` viraram os pacotes `mapping_slam` e `mapping_simulacao`, e `telemetry.py`/`ground_filter.py` ficaram numa cópia só, no `autonomous_vehicle`. Item 3: launch files, em dois PRs: `fase6/launch` (mergeado em 10/12, PR #14: `slam.launch.py`, `sim.launch.py`, `rodar_simulacao.sh` e `rodar_lote.sh` chamando o launch) e depois `fase6/replay-launch` (`replay.launch.py`). Item 4: constantes para YAML. Limite: 19/12 |
 
 ### Fase A e Fase B (A10 v1)
 
@@ -552,14 +552,16 @@ Desde a Fase 6 (item 3), os nós do run ao vivo sobem por `ros2 launch mapping_s
 - **Encadeamento:** o que sobe depois de outro processo (a pilha depois da INS, o `Shutdown` depois do `fim_troca`) não sobe se o launch já estiver encerrando.
 - **Foxy:** só APIs que existem no Foxy e no Humble; as TFs estáticas usam a forma posicional do `static_transform_publisher`.
 
-- Onde: `src/simulacao/launch/sim.launch.py`, `src/slam/launch/slam.launch.py`, `src/slam/mapping_slam/launch_util.py`.
+O replay da A10 v2 também tem launch: `ros2 launch mapping_simulacao replay.launch.py bag:=<pasta do bag>` (argumentos `taxa`, `map_lua`, `run_dir`, `monitores`, `occupancy_grid`). Ele sobe a mesma pilha (`slam.launch.py`) com `use_sim_time`, espera o `V2_READY`, toca o bag com `--clock` e, quando o bag acaba, faz a consulta final e encerra. Faz o mesmo que o `rodar_replay_localizacao.sh --modo b --lua <map_lua>` e grava o run com o mesmo nome (`v2_b_<run>_<data_hora>_<lua>`). Só roda no PC: o `--clock` do `ros2 bag play` não existe no Foxy. Não encerra sobras de outros runs: rode sozinho. O modo a continua só no script.
+
+- Onde: `src/simulacao/launch/sim.launch.py`, `src/simulacao/launch/replay.launch.py`, `src/slam/launch/slam.launch.py`, `src/slam/mapping_slam/launch_util.py`.
 
 ### esperar_topico e fim_troca
 
 Os dois passos de orquestração do launch, entry points do `mapping_slam`:
 
 - **`esperar_topico`:** espera a 1ª mensagem de um tópico, com prazo. No `sim.launch.py`, o Cartographer só sobe depois da 1ª `/imu/odometry` (até 60 s; no prazo, avisa e sobe assim mesmo). Substitui o `ros2 topic echo --once`, que não existe no Foxy.
-- **`fim_troca`:** se a troca para localização pura aconteceu, cria `BAG_ENDED` e espera o `FINAL_DONE` (consulta final da trajetória 0, ver [sentinelas da troca](#sentinelas-da-troca-v2_)). Roda antes do SIGINT no Cartographer e no `troca_v2`: ao fechar o viewer (dentro do launch) e no encerramento do `rodar_simulacao.sh`, inclusive no Ctrl+C.
+- **`fim_troca`:** se a troca para localização pura aconteceu, cria `BAG_ENDED` e espera o `FINAL_DONE` (consulta final da trajetória 0, ver [sentinelas da troca](#sentinelas-da-troca-v2_)). Roda antes do SIGINT no Cartographer e no `troca_v2`: ao fechar o viewer (dentro do launch) e no encerramento do `rodar_simulacao.sh`, inclusive no Ctrl+C. No `replay.launch.py`, `--esperar-pronto` segura o `ros2 bag play` até o `V2_READY`, e `--exigir-troca` registra ERRO se o bag acabar sem a troca ou sem o `FINAL_DONE`.
 
 - Onde: `src/slam/mapping_slam/esperas.py`.
 

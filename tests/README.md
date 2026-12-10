@@ -127,6 +127,14 @@ Abra o RViz **antes** (`rviz2 -d replay/fsds_replay.rviz --ros-args -p use_sim_t
 
 Mapeia e troca para localização pura numa execução só, com o bag tocando do início ao fim. `--modo b` é o que vale desde 07/12. `--lua` troca o `.lua` de mapeamento (caminho absoluto ou relativo a `src/slam/config`) e só vale no modo b. `--help` mostra o cabeçalho do script.
 
+O mesmo replay (modo b) pelo launch, com o workspace compilado (`colcon build --symlink-install` na raiz) e `source install/setup.bash`:
+
+```bash
+ros2 launch mapping_simulacao replay.launch.py bag:=../runs/20261107_145701/bag [taxa:=1.0] [map_lua:=fsds_cartographer_janela25.lua]
+```
+
+O run sai em `../runs/v2_b_<run>_<data_hora>_<lua>/`, com os mesmos arquivos do script; os logs ficam na pasta de log do ROS (`ROS_LOG_DIR`, padrão `~/.ros/log`) e `<nome>.log` no run é um symlink para eles. O launch encerra sozinho quando o bag acaba. Ele não encerra sobras de outros runs: confira antes com `pgrep -af cartographer_node`. Só no PC (Humble): o `--clock` não existe no Foxy.
+
 Alguns ajustes dependem do relógio de parede. O replay da memória de cones, por exemplo, exige `--rate 1` (ver `docs/registros/memoria_cones.md`).
 
 ## Análise
