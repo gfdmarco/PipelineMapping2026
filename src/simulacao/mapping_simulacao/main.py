@@ -21,6 +21,8 @@ pipeline consome a mesma coisa no FSDS e no carro. (Ate 23/10 este arquivo
 publicava fsdsOdometry/fsdsImu: ver main.py.bak_20261023.)
 
 Telemetria: <MAPPING_RUN_DIR>/fsdsBridge.jsonl
+Parametros: config/fsds_bridge.yaml (carregado pelo sim.launch.py; o padrao no
+codigo, o dicionario defaults do fsdsNode, e o mesmo valor).
 """
 import math
 import os
@@ -64,8 +66,6 @@ fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
-PERCEPTION_FREQUENCY = 10
-GT_FREQUENCY = 10
 MODEL_PATH = os.path.join(ENGINE, "modelos", "best.pt")
 
 # FSDS ConeColor (CarApiBase): 0 Yellow, 1 Blue, 2 OrangeLarge, 3 OrangeSmall, 4 Unknown
@@ -113,8 +113,8 @@ class Perception:
         if cand.size == 0:
             return None
         k = cand[np.argmin(pts_norm[cand])]
-        # centro do aglomerado: media dos pontos ate 0.3 m do mais proximo
-        near = cand[np.linalg.norm(pts_xy[cand] - pts_xy[k], axis=1) < 0.3]
+        # centro do aglomerado: media dos pontos ate cluster_m do mais proximo
+        near = cand[np.linalg.norm(pts_xy[cand] - pts_xy[k], axis=1) < self.p['cluster_m']]
         return pts_xy[near].mean(axis=0)
 
     def detectCones(self, image, points):
@@ -127,7 +127,7 @@ class Perception:
         pts = points[above]
         pts_xy = pts[:, :2].astype(float)
         pts_norm = np.linalg.norm(pts_xy, axis=1)
-        ok = pts_norm > 0.3
+        ok = pts_norm > self.p['min_point_range_m']
         pts_xy, pts_norm = pts_xy[ok], pts_norm[ok]
 
         results = self.model(image, verbose=False, conf=self.p['conf_threshold'])
@@ -142,14 +142,14 @@ class Perception:
                 continue
             fwd = float(hit[0]) + self.p['lidar_x']     # frame lidar -> base_link
             lat = -float(hit[1])                         # +esquerda -> +direita
-            if 0.5 < fwd < 35.0:
+            if self.p['cone_min_range_m'] < fwd < self.p['cone_max_range_m']:
                 raw.append([lat, fwd, cls])
                 self.stats["matched"] += 1
             else:
                 self.stats["out_of_range"] += 1
         final = []
         for c in raw:   # mesmo ponto de LiDAR casado com 2 boxes -> 1 cone
-            if not any(math.hypot(c[0] - f[0], c[1] - f[1]) < 1.0 for f in final):
+            if not any(math.hypot(c[0] - f[0], c[1] - f[1]) < self.p['dedup_m'] for f in final):
                 final.append(c)
         return np.array(final) if final else np.empty((0, 3))
 
@@ -169,6 +169,14 @@ class fsdsNode(Node):
             'ground_clearance': 0.05,        # m acima do chao para nao ser "chao"
             'match_angle_deg': 3.0,
             'conf_threshold': 0.5,
+            # casamento YOLO + LiDAR (Perception.detectCones / lidarMatch)
+            'cluster_m': 0.3,                # m: pontos ate isso do mais proximo formam o cone
+            'min_point_range_m': 0.3,        # m: pontos mais perto que isso do LiDAR sao ignorados
+            'cone_min_range_m': 0.5,         # m: cone (frente, base_link) fora de
+            'cone_max_range_m': 35.0,        #    (min, max) e descartado
+            'dedup_m': 1.0,                  # m: dois cones mais perto que isso viram um
+            'perception_hz': 10.0,           # timer da percepcao (camera + YOLO)
+            'gt_hz': 10.0,                   # timer do ground truth e do referee
             'publish_landmarks': False,
             'reset_on_start': True,          # poe o carro na largada: frames map/odom/GT com a mesma origem
             'image_compress': True,          # False = imagem crua (sem PNG): mais rapido
@@ -231,8 +239,8 @@ class fsdsNode(Node):
             self.tele.event("warn", msg="publish_landmarks=True sem ID persistente")
 
         g2, g3, g4 = (MutuallyExclusiveCallbackGroup() for _ in range(3))
-        self.create_timer(1.0 / PERCEPTION_FREQUENCY, self.perception_process, callback_group=g2)
-        self.create_timer(1.0 / GT_FREQUENCY, self.gt_process, callback_group=g3)
+        self.create_timer(1.0 / self.p['perception_hz'], self.perception_process, callback_group=g2)
+        self.create_timer(1.0 / self.p['gt_hz'], self.gt_process, callback_group=g3)
         self.create_timer(1.0 / self.p['lidar_hz'], self.lidar_process, callback_group=g4)
 
         self.lidar_checked = 0
@@ -285,7 +293,7 @@ class fsdsNode(Node):
             n_laps = len(lap_list) if lap_list or isinstance(ref.laps, (list, tuple)) else float(ref.laps)
             self.tele.periodic("referee", 1.0, doo=int(ref.doo_counter), laps=n_laps,
                                lap_times=lap_list)
-            # a CADA leitura (GT_FREQUENCY, 10 Hz), nao so no evento de 1 s acima:
+            # a CADA leitura (gt_hz, 10 Hz), nao so no evento de 1 s acima:
             # um cone perto da linha de chegada ainda pode cair na volta vizinha
             for ev in self.lap_summary.update(ref.doo_counter, lap_list):
                 self.tele.event("lap_summary", **ev)

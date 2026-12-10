@@ -1,0 +1,36 @@
+# Parametros da ponte do FSDS (main.py, no fsdsNode): LiDAR, percepcao interna
+# (YOLO + LiDAR) e ground truth. Carregado pelo sim.launch.py. Os padroes no
+# codigo (dicionario defaults do fsdsNode) sao estes mesmos valores: sem o YAML
+# nada muda. So da simulacao: no carro a Percepcao e outra equipe.
+# Double sempre com ponto decimal (10.0, nao 10): o Humble recusa inteiro em double.
+fsdsNode:
+  ros__parameters:
+    # montagem (settings.json do mapping_engine). lidar_x/lidar_z tambem estao na TF
+    # estatica base_link->lidar_link do sim.launch.py, e lidar_z no cloud_leveler.yaml:
+    # mudar um sem os outros desalinha.
+    lidar_name: Lidar1
+    lidar_x: 0.45                 # m
+    lidar_z: 0.55                 # m
+    camera_fov_deg: 110.0         # ZED_RGB (1280x720, FOV 110)
+    image_width: 1280.0           # px
+    # LiDAR publicado em fsdsLidar3D
+    lidar_hz: 10.0                # Hz: timer proprio do LiDAR
+    lidar_y_sign: 1.0             # medido: a nuvem crua ja vem em FLU (evento lidar_mirror_check confere)
+    lidar_use_sim_stamp: true     # carimbo = horario da captura no FSDS
+    publish_leveled: false        # false = nuvem crua (quem nivela e o cloud_leveler)
+    level_ground: true            # nivela so para a percepcao interna
+    # percepcao interna (camera + YOLO + LiDAR) -> /lidar_node/cones
+    perception_hz: 10.0           # Hz
+    conf_threshold: 0.5           # confianca minima do YOLO
+    image_compress: true          # false = imagem crua (sem PNG)
+    ground_clearance: 0.05        # m acima do chao para o ponto nao ser chao
+    match_angle_deg: 3.0          # graus: cone do raio do pixel ao ponto do LiDAR
+    cluster_m: 0.3                # m: pontos ate isso do mais proximo formam o cone
+    min_point_range_m: 0.3        # m: pontos mais perto do LiDAR sao ignorados
+    cone_min_range_m: 0.5         # m: cone (frente, base_link) fora de (min, max)
+    cone_max_range_m: 35.0        #    e descartado
+    dedup_m: 1.0                  # m: dois cones mais perto que isso viram um
+    # ground truth e referee
+    gt_hz: 10.0                   # Hz
+    reset_on_start: true          # poe o carro na largada ao subir
+    publish_landmarks: false      # deixe false: sem ID persistente por cone

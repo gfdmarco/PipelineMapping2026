@@ -57,7 +57,8 @@ def _yamls_dos_nos():
     """YAML de cada no (Fase 6, item 4): passados aos nos e copiados para o run."""
     return [_config('autonomous_vehicle', 'odom2d.yaml'),
             _config('autonomous_vehicle', 'cloud_leveler.yaml'),
-            _config('mapping_slam', 'troca_v2.yaml')]
+            _config('mapping_slam', 'troca_v2.yaml'),
+            _config('mapping_simulacao', 'fsds_bridge.yaml')]
 
 
 def _verdade(valor):
@@ -119,7 +120,7 @@ def generate_launch_description():
         package='tf2_ros', executable='static_transform_publisher', exec_name='tf_imu',
         arguments=['0', '0', '0', '0', '0', '0', 'base_link', 'imu_link'], output='own_log')
     bridge = Node(package='mapping_simulacao', executable='fsds_bridge', exec_name='bridge',
-                  output='full')
+                  parameters=[_config('mapping_simulacao', 'fsds_bridge.yaml')], output='full')
     sbg_mock = Node(package='mapping_simulacao', executable='sbg_mock', exec_name='sbg_mock',
                     parameters=[cfg('sbg_params'), {'mock.error_model': cfg('ins_error')}],
                     output='full')
