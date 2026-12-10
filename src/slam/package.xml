@@ -17,6 +17,11 @@
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
+  <!-- launch files (slam.launch.py, launch_util) e o padrao do loc_config_dir do troca_v2 -->
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>rosidl_runtime_py</exec_depend>
   <!-- Sem rosbag2_interfaces de proposito: so o fase_b_start.py (replay da v1, no PC)
        usa, e os servicos do player nao existem no Foxy. O troca_v2 nao importa o
        fase_b_start (funcoes de pose no pose_util.py). -->

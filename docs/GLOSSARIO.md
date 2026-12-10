@@ -10,7 +10,7 @@ Se um termo não estiver aqui ou a explicação não bater com o código, avise.
 - [SLAM e localização](#slam-e-localização): [Cartographer](#cartographer), [frames map, odom e base_link](#frames-map-odom-e-base_link), [TF map->odom](#tf-map-odom), [pm, po e gt](#pm-po-e-gt), [loop closure](#loop-closure), [localização pura](#localização-pura), [A10 v1 e v2](#a10-v1-e-a10-v2), [modo a e modo b](#modo-a-e-modo-b), [trajetória 0 e trajetória 1](#trajetória-0-e-trajetória-1), [troca_v2 e porta](#troca_v2-e-porta), [janela de 2,5 m](#janela-de-25-m), [min_score](#min_score), [os três .lua](#os-três-lua), [cloud_leveler](#cloud_leveler), [ground_filter](#ground_filter), [odom2d](#odom2d), [INS e sbg_mock](#ins-e-sbg_mock), [fila do SLAM global](#fila-do-slam-global)
 - [Mapa de cones](#mapa-de-cones): [contrato dos cones](#contrato-dos-cones), [cones confirmados e tentativos](#cones-confirmados-e-tentativos), [cor geométrica](#cor-geométrica), [congelamento do mapa](#congelamento-do-mapa-freeze_after_laps), [reproject](#reproject), [detecções](#detecções), [memória de cones](#memória-de-cones-local_memory_s), [duplicados e fantasmas](#duplicados-e-fantasmas)
 - [Planejamento e controle](#planejamento-e-controle): [Mission](#mission), [EXPLORE e TRACK](#explore-e-track), [rota local](#rota-local), [trajetória global](#trajetória-global-rota-global), [track_fallback](#track_fallback), [TRACK_MAX_XTRACK](#track_max_xtrack), [xtrack](#xtrack), [aggr](#aggr-e-aggressiveness_per_lap), [v_cap](#v_cap), [min_speed e max_speed](#min_speed-e-max_speed), [max_lat_acc, max_lon_acc e max_lon_dec](#max_lat_acc-max_lon_acc-e-max_lon_dec), [folga](#folga-e-obs_folga_min), [PlannerParams](#plannerparams-e-planner_simyaml), [detector de volta](#detector-de-volta), [portão laranja](#portão-laranja-e-linha-de-chegada), [watchdog](#watchdog), [pure pursuit e PID](#pure-pursuit-e-pid)
-- [Testes e análise](#testes-e-análise): [FSDS](#fsds), [referee](#referee), [doo](#doo-cones-derrubados), [mapping_engine](#mapping_engine), [run](#run), [bag](#bag), [replay](#replay), [sim2d](#sim2d), [offline](#offline-testsoffline), [lote](#lote-rodar_lotesh), [resumo.tsv](#resumotsv), [voltas.csv](#voltascsv), [codigo_alterado](#codigo_alterado), [err_map](#err_map-err_map_alinhado-e-ate_alinhado), [erro lateral](#erro-lateral-e-longitudinal), [RMSE do mapa](#rmse-do-mapa), [ruído entre replays](#ruído-entre-replays), [baseline](#baseline), [Fase B da v1 como referência](#fase-b-da-v1-como-referência)
+- [Testes e análise](#testes-e-análise): [FSDS](#fsds), [referee](#referee), [doo](#doo-cones-derrubados), [mapping_engine](#mapping_engine), [run](#run), [bag](#bag), [replay](#replay), [sim2d](#sim2d), [offline](#offline-testsoffline), [lote](#lote-rodar_lotesh), [launch files](#launch-files-simlaunchpy-e-slamlaunchpy), [esperar_topico e fim_troca](#esperar_topico-e-fim_troca), [resumo.tsv](#resumotsv), [voltas.csv](#voltascsv), [codigo_alterado](#codigo_alterado), [err_map](#err_map-err_map_alinhado-e-ate_alinhado), [erro lateral](#erro-lateral-e-longitudinal), [RMSE do mapa](#rmse-do-mapa), [ruído entre replays](#ruído-entre-replays), [baseline](#baseline), [Fase B da v1 como referência](#fase-b-da-v1-como-referência)
 - [Logs e eventos](#logs-e-eventos): [arquivos .jsonl](#arquivos-jsonl-e-telemetria), [run_start e run_end](#run_start-e-run_end), [frame e ctl](#frame-e-ctl), [lap_closed](#lap_closed), [lap_check e lap_check_pose](#lap_check-e-lap_check_pose), [mode_switch](#mode_switch), [traj_build e motivos](#traj_build-e-seus-motivos-reason), [traj_build_fail](#traj_build_fail), [map_frozen, map_reprojected e map_snapshot](#map_frozen-map_reprojected-e-map_snapshot), [lap_summary](#lap_summary), [slam_status, loop_closure e map_odom_jump](#slam_status-loop_closure-e-map_odom_jump), [cones_contrato](#cones_contrato), [sentinelas da troca](#sentinelas-da-troca-v2_)
 
 ---
@@ -83,7 +83,7 @@ As fases do `PLANO_MIGRACAO.md`, que é um arquivo local da raiz e fica fora do 
 | 3 | `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) |
 | 4 | Documentação |
 | 5 | Testes [T0 a T4](TESTES.md) |
-| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2 (mergeado em 10/12, PR #12): `slam` e `simulacao` viraram os pacotes `mapping_slam` e `mapping_simulacao`, e `telemetry.py`/`ground_filter.py` ficaram numa cópia só, no `autonomous_vehicle`. Item 3: `sim.launch.py` e `replay.launch.py`. Item 4: constantes para YAML. Limite: 19/12 |
+| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2 (mergeado em 10/12, PR #12): `slam` e `simulacao` viraram os pacotes `mapping_slam` e `mapping_simulacao`, e `telemetry.py`/`ground_filter.py` ficaram numa cópia só, no `autonomous_vehicle`. Item 3: launch files, em dois PRs: `fase6/launch` (`slam.launch.py`, `sim.launch.py`, `rodar_simulacao.sh` e `rodar_lote.sh` chamando o launch) e depois `fase6/replay-launch` (`replay.launch.py`). Item 4: constantes para YAML. Limite: 19/12 |
 
 ### Fase A e Fase B (A10 v1)
 
@@ -507,7 +507,7 @@ O repositório irmão, que fica ao lado do `mapping_cartographer` ou no caminho 
 
 ### run
 
-Uma execução ao vivo no FSDS ou um replay. Cada um ganha uma pasta `runs/<data_hora>/` com os `.jsonl`, os `.log` de cada nó, os `.lua` e o `sbg_mock.yaml` usados, o YAML do planejador e o bag. A pasta do run atual fica em `runs/CURRENT`. `runs/` fica fora do git.
+Uma execução ao vivo no FSDS ou um replay. Cada um ganha uma pasta `runs/<data_hora>/` com os `.jsonl`, os `.log` de cada nó, os `.lua` e o `sbg_mock.yaml` usados, o YAML do planejador e o bag. Num run do `sim.launch.py`, os logs ficam em `ros_log/` e cada `<nó>.log` é um symlink para o dele, com as linhas prefixadas por `[<nó>-<N>] `; o PID do launch fica em `LAUNCH_PID`. A pasta do run atual fica em `runs/CURRENT`. `runs/` fica fora do git.
 
 - Onde: `tests/rodar_simulacao.sh`; `docs/TESTE_FSDS.md` ("O que cada arquivo de log tem").
 
@@ -543,6 +543,25 @@ Roda a **biblioteca do Cartographer sem ROS** sobre dados gravados ou sintético
 O script que roda **vários mapas do FSDS em sequência**, N voltas cada (padrão: os 7 mapas, 10 voltas). Ele abre o FSDS direto na pista, encerra o run quando o referee conta N voltas e no fim monta o `voltas.csv`. Recusa a árvore do git suja, porque o lote não serviria de baseline. A saída vai para `runs/lote_<data_hora>/`.
 
 - Onde: `tests/rodar_lote.sh`, `tests/README.md`.
+
+### Launch files (sim.launch.py e slam.launch.py)
+
+Desde a Fase 6 (item 3), os nós do run ao vivo sobem por `ros2 launch mapping_simulacao sim.launch.py`, que inclui o `slam.launch.py` do `mapping_slam` (Cartographer + `troca_v2`). O `rodar_simulacao.sh` continua sendo a porta de entrada: ele confere o install, cria o run, chama o launch num grupo de processos próprio (`set -m`) e faz o encerramento ordenado. Precisam do workspace compilado na raiz (`colcon build --symlink-install`). Regras do launch:
+
+- **Nó essencial:** se a ponte, o `sbg_mock`, o `odom2d`, o `cloud_leveler`, uma TF estática, o Cartographer, o `troca_v2`, o rosbag ou o CarNode terminar, o launch inteiro encerra (`OnProcessExit` → `Shutdown`); o CarNode freia ao receber o SIGINT. O `loop_monitor` e o `viz_node` não são essenciais.
+- **Encadeamento:** o que sobe depois de outro processo (a pilha depois da INS, o `Shutdown` depois do `fim_troca`) não sobe se o launch já estiver encerrando.
+- **Foxy:** só APIs que existem no Foxy e no Humble; as TFs estáticas usam a forma posicional do `static_transform_publisher`.
+
+- Onde: `src/simulacao/launch/sim.launch.py`, `src/slam/launch/slam.launch.py`, `src/slam/mapping_slam/launch_util.py`.
+
+### esperar_topico e fim_troca
+
+Os dois passos de orquestração do launch, entry points do `mapping_slam`:
+
+- **`esperar_topico`:** espera a 1ª mensagem de um tópico, com prazo. No `sim.launch.py`, o Cartographer só sobe depois da 1ª `/imu/odometry` (até 60 s; no prazo, avisa e sobe assim mesmo). Substitui o `ros2 topic echo --once`, que não existe no Foxy.
+- **`fim_troca`:** se a troca para localização pura aconteceu, cria `BAG_ENDED` e espera o `FINAL_DONE` (consulta final da trajetória 0, ver [sentinelas da troca](#sentinelas-da-troca-v2_)). Roda antes do SIGINT no Cartographer e no `troca_v2`: ao fechar o viewer (dentro do launch) e no encerramento do `rodar_simulacao.sh`, inclusive no Ctrl+C.
+
+- Onde: `src/slam/mapping_slam/esperas.py`.
 
 ### resumo.tsv
 

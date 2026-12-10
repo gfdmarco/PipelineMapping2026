@@ -57,7 +57,8 @@ def _raiz():
 ROOT = _raiz()
 ENGINE = os.environ.get("MAPPING_ENGINE_DIR") or os.path.join(os.path.dirname(ROOT), "mapping_engine")
 RUNS = os.path.join(ROOT, 'runs')
-T_RE = re.compile(r'\[INFO\] \[([0-9.]+)\]')
+# '[cartographer-5] ' no comeco: log do launch (Fase 6, item 3); sem ele: ros2 run
+T_RE = re.compile(r'(?:\[[^\]]+-\d+\] )?\[INFO\] \[([0-9.]+)\]')
 CON_RE = re.compile(r'Node \((\d+), (\d+)\) with (\d+) points on submap \((\d+), (\d+)\) '
                     r'(?:differs by translation ([\d.]+) rotation ([\d.]+)|matches) with score ([\d.]+)%')
 
