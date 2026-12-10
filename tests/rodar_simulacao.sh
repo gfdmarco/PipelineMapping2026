@@ -172,16 +172,19 @@ echo "=== codigo: $MAPPING_COMMIT (alterado: ${MAPPING_DIRTY:-?}) ==="
 # Processos do pipeline: o launch e os nos que ele sobe (executaveis instalados em
 # lib/<pacote>/). Servem para encerrar sobras de um run anterior e, no fim, o que o
 # launch nao tiver encerrado. Um cartographer_node sobrando publica a TF map->odom
-# junto com o novo (a "teia de aranha" no viewer).
+# junto com o novo (a "teia de aranha" no viewer). Ancorados no executavel (^...):
+# um padrao solto ("cartographer_node") casa com qualquer linha de comando que so
+# cite o nome (um grep, um tail, o shell de quem chamou) e o pkill mata esse processo.
+PY='^[^ ]*python3[.0-9]* [^ ]*'
 PATTERNS=(
-  "ros2 launch mapping_simulacao sim.launch.py"
-  "cartographer_node"
-  "static_transform_publisher.*(lidar_link|imu_link)"
-  "lib/mapping_simulacao/(fsds_bridge|sbg_mock)"
-  "lib/autonomous_vehicle/(CarNode|odom2d|cloud_leveler)"
-  "lib/mapping_slam/(troca_v2|esperar_topico|fim_troca)"
-  "monitores/(loop_monitor|viz_node|map_viewer)\.py"
-  "ros2 bag record -o $M/runs/"
+  "${PY}/bin/ros2 launch mapping_simulacao sim\.launch\.py"
+  "^[^ ]*/lib/cartographer_ros/cartographer_node( |$)"
+  "^[^ ]*/lib/tf2_ros/static_transform_publisher .*(lidar_link|imu_link)"
+  "${PY}/lib/mapping_simulacao/(fsds_bridge|sbg_mock)( |$)"
+  "${PY}/lib/autonomous_vehicle/(CarNode|odom2d|cloud_leveler)( |$)"
+  "${PY}/lib/mapping_slam/(troca_v2|esperar_topico|fim_troca)( |$)"
+  "${PY}/tests/monitores/(loop_monitor|viz_node|map_viewer)\.py"
+  "${PY}/bin/ros2 bag record -o $M/runs/"
 )
 kill_pipeline() {
   for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done
@@ -226,7 +229,7 @@ vigia_a10() {
       echo "Freando o carro (SIGINT no CarNode -> brake=1.0); o launch encerra o run."
       echo "Logs: $MAPPING_RUN_DIR/troca_v2.log, eventos_v2.jsonl"
       echo "############################################################"
-      pkill -INT -f "lib/autonomous_vehicle/CarNode" 2>/dev/null
+      pkill -INT -f "${PY}/lib/autonomous_vehicle/CarNode( |$)" 2>/dev/null
       return
     fi
     if [ $avisou = 0 ] && [ -f "$MAPPING_RUN_DIR/V2_ABORTADA" ]; then
