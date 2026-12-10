@@ -2,6 +2,8 @@
 
 Todos os comandos partem desta pasta (`tests/`). Os scripts acham a raiz do projeto sozinhos (`.mapping_root` ou `MAPPING_ROOT`) e o `mapping_engine` em `../mapping_engine` (ou em `MAPPING_ENGINE_DIR`). Eles carregam o ROS 2 Humble se ele ainda não estiver carregado.
 
+Termos e siglas (replay, lote, `voltas.csv`, `err_map`, T2, modo b...): [`docs/GLOSSARIO.md`](../docs/GLOSSARIO.md).
+
 ## Antes de rodar no FSDS
 
 1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionDayMap1).

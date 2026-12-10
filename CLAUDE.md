@@ -8,7 +8,7 @@ Mapeamento da Unicamp E-Racing Driverless: Cartographer 2D, mapa de cones e miss
 - `src/slam/config/`: os 3 `.lua`. `src/slam/localizacao/`: troca para localização pura (A10 v2).
 - `src/simulacao/`: ponte com o FSDS (`main.py`) e INS simulada (`sbg_mock.py`).
 - `tests/`: `rodar_simulacao.sh`, `rodar_replay.sh`, `rodar_replay_localizacao.sh` e as pastas `monitores/`, `replay/`, `analysis/`, `offline/`, `sim2d/`, `unitarios/`. Como rodar: `tests/README.md`.
-- `docs/`: `BASELINE.md` (números e runs), `INTERFACES.md` (contrato dos cones), `TESTE_FSDS.md`, `registros/`. O histórico não é reescrito.
+- `docs/`: `BASELINE.md` (números e runs), `GLOSSARIO.md` (termos e siglas), `INTERFACES.md` (contrato dos cones), `TESTE_FSDS.md`, `registros/`. O histórico não é reescrito.
 - `runs/`: saída dos runs, fora do git. Não editar.
 - O `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) fica ao lado (`../mapping_engine`) ou em `MAPPING_ENGINE_DIR`.
 - Nenhum caminho fixo: `.sh` e `.py` acham a raiz por `.mapping_root` ou `MAPPING_ROOT`.

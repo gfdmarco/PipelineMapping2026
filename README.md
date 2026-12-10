@@ -1,10 +1,12 @@
 # mapping_cartographer
 
-Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS). Com a opção `--localizacao`, o Cartographer passa sozinho para localização pura depois da 3ª volta. Sem ela, continua mapeando até o fim.
+Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS). Com a opção `--localizacao`, o Cartographer passa sozinho para [localização pura](docs/GLOSSARIO.md#localização-pura) depois da 3ª volta. Sem ela, continua mapeando até o fim.
 
 Hoje tudo roda no simulador **FSDS**, com uma INS simulada (`sbg_mock.py`) que publica os mesmos tópicos e TFs do driver do SBG Ellipse2-D do carro. A integração no carro real fica para 2027.
 
 O simulador, a biblioteca `fsds`, o `settings.json` e o modelo YOLO ficam no repositório irmão [mapping_engine](https://github.com/gfdmarco/mapping_engine).
+
+Chegou agora? Os termos e siglas do projeto (EXPLORE/TRACK, A10, modo b, reproject, aggr, doo...) estão no [glossário](docs/GLOSSARIO.md).
 
 <!-- Imagem ou GIF do map_viewer durante um run. Quando existir, salve em docs/img/ e troque este comentário por:
 ![map_viewer durante um run](docs/img/map_viewer.gif)
@@ -16,7 +18,7 @@ Todos os números são do [`docs/BASELINE.md`](docs/BASELINE.md). Cada linha é 
 
 ### Localização: sem e com a troca para localização pura
 
-| Run | Pista | Condição | Voltas | Erro de pose nas voltas 13 a 17 (mediana por volta, alinhado) | Fila máxima do SLAM global | Cones derrubados (referee) |
+| Run | Pista | Condição | Voltas | Erro de pose nas voltas 13 a 17 (mediana por volta, [alinhado](docs/GLOSSARIO.md#err_map-err_map_alinhado-e-ate_alinhado)) | [Fila máxima do SLAM global](docs/GLOSSARIO.md#fila-do-slam-global) | Cones derrubados ([referee](docs/GLOSSARIO.md#referee)) |
 |---|---|---|---|---|---|---|
 | `20261107_145701` | TrainingMap | sem localização pura | 17 (+ volta 18) | 18–25 m (degrada a partir da volta 11) | 2660 | 110 nas 17 voltas |
 | `20261207_224554` | TrainingMap | `--localizacao` (troca automática depois da volta 3) | 17 | 0,38–0,66 m | 2 (da volta 4 à 17) | 18 nas 17 voltas |
@@ -25,7 +27,7 @@ O run `20261107_145701` teve 115 cones derrubados no total, contando a volta 18.
 
 ### Mapa de cones
 
-RMSE do último `map_snapshot` de cada run, medido com `tests/replay/refaz_mapa.py --snapshot N --live <run>`. Conta só os cones confirmados, com ICP em dois passos (3,0 m e depois 1,0 m) e pareamento a 1,0 m.
+[RMSE](docs/GLOSSARIO.md#rmse-do-mapa) do último [`map_snapshot`](docs/GLOSSARIO.md#map_frozen-map_reprojected-e-map_snapshot) de cada run, medido com `tests/replay/refaz_mapa.py --snapshot N --live <run>`. Conta só os [cones confirmados](docs/GLOSSARIO.md#cones-confirmados-e-tentativos), com ICP em dois passos (3,0 m e depois 1,0 m) e pareamento a 1,0 m.
 
 | Run | Pista | Condição | Voltas | Cones do GT no mapa | Duplicados | Cones sem par no GT | RMSE | Derrubados (referee) |
 |---|---|---|---|---|---|---|---|---|
