@@ -38,14 +38,14 @@ O launch também roda sozinho (`ros2 launch mapping_simulacao sim.launch.py --sh
 | `--no-viewer` | sem o `map_viewer` (matplotlib), para runs longos. Encerra com Ctrl+C |
 | `--no-bag` | não grava o rosbag (a gravação ocupa ~0,5 MB/s) |
 | `--mapa <nome>` | nome do mapa aberto no FSDS, entregue ao CarNode no parâmetro `mapa`. Válidos: `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`; outro nome para o script. Sem `--mapa`: `desconhecido` |
-| `--params <yaml>` | parâmetros do planejador global (`planner.*`) do CarNode. Padrão: `src/pipeline/autonomous_vehicle/config/planner_sim.yaml`. O YAML usado é copiado para o run; os valores são lidos só na subida (mudar com o nó rodando é recusado). O script confere o YAML antes de subir o pipeline e para se houver chave desconhecida, valor sem ponto decimal ou valor incoerente |
+| `--params <yaml>` | parâmetros do CarNode: planejador global (`planner.*`) e os de ajuste do nó. Padrão: `src/pipeline/autonomous_vehicle/config/planner_sim.yaml`. O YAML usado é copiado para o run; os valores são lidos só na subida (mudar com o nó rodando é recusado). O script confere o YAML antes de subir o pipeline e para se houver chave desconhecida, valor sem ponto decimal ou valor incoerente |
 | `INS_ERROR=ins` | padrão: erros do SBG Ellipse2-D |
 | `INS_ERROR=drift` | o modelo de deriva antigo, para comparar com runs até 22/10 |
 | `INS_ERROR=gt` | INS perfeita, para depuração |
 
 `ODOM_MODE` ainda é aceito no lugar de `INS_ERROR`. Exemplo: `INS_ERROR=gt ./rodar_simulacao.sh --no-bag`.
 
-**Saída:** `../runs/<data_hora>/`, com os `.jsonl` (`carNode`, `fsdsBridge`, `sbgMock`, `loopMonitor`), os `.log` de cada nó (symlinks para os logs do launch em `ros_log/`, com cada linha prefixada por `[<nó>-<N>] `), a cópia dos `.lua`, do `sbg_mock.yaml` e do YAML do planejador usados, o bag em `bag/` e o `LAUNCH_PID`. O caminho do run atual fica em `../runs/CURRENT`. O que cada arquivo tem está no fim do [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
+**Saída:** `../runs/<data_hora>/`, com os `.jsonl` (`carNode`, `fsdsBridge`, `sbgMock`, `loopMonitor`), os `.log` de cada nó (symlinks para os logs do launch em `ros_log/`, com cada linha prefixada por `[<nó>-<N>] `), a cópia dos `.lua` e dos YAML usados (CarNode, `sbg_mock.yaml`, `odom2d.yaml`, `cloud_leveler.yaml`, `troca_v2.yaml`, `fsds_bridge.yaml`), o bag em `bag/` e o `LAUNCH_PID`. O caminho do run atual fica em `../runs/CURRENT`. O que cada arquivo tem está no fim do [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
 
 ### Encerrar
 

@@ -46,7 +46,7 @@ A tabela de cores é a do modelo da Percepção: azul = `0` (confirmado pela Per
 - Cone com NaN ou ±inf em x, y ou z: **descartado** antes de qualquer arredondamento.
 - Cor = `z` arredondado ao inteiro mais próximo. O cone é **descartado** se a cor sair de
   {0, 1, 2, 3} ou se `z` estiver a mais de 0,05 de um inteiro (|z − rint(z)| > 0,05,
-  `CONES_CLASS_TOL`). Assim, z = 0,98 vira amarelo, mas 0,9, 0,49 e 2,9 são descartados.
+  parâmetro `cones_class_tol` do CarNode). Assim, z = 0,98 vira amarelo, mas 0,9, 0,49 e 2,9 são descartados.
   A tolerância de 0,05 deixa folga para o erro de ponto flutuante: com 0,1, o 0,9 ficava e o
   1,1 saía. Motivo da regra: se a Percepção publicar no eixo óptico por engano, z é uma
   distância, e 2,9 m viraria laranja. A regra só pega parte desses casos: uma distância

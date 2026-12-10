@@ -10,7 +10,7 @@ Se um termo não estiver aqui ou a explicação não bater com o código, avise.
 - [SLAM e localização](#slam-e-localização): [Cartographer](#cartographer), [frames map, odom e base_link](#frames-map-odom-e-base_link), [TF map->odom](#tf-map-odom), [pm, po e gt](#pm-po-e-gt), [loop closure](#loop-closure), [localização pura](#localização-pura), [A10 v1 e v2](#a10-v1-e-a10-v2), [modo a e modo b](#modo-a-e-modo-b), [trajetória 0 e trajetória 1](#trajetória-0-e-trajetória-1), [troca_v2 e porta](#troca_v2-e-porta), [janela de 2,5 m](#janela-de-25-m), [min_score](#min_score), [os três .lua](#os-três-lua), [cloud_leveler](#cloud_leveler), [ground_filter](#ground_filter), [odom2d](#odom2d), [INS e sbg_mock](#ins-e-sbg_mock), [fila do SLAM global](#fila-do-slam-global)
 - [Mapa de cones](#mapa-de-cones): [contrato dos cones](#contrato-dos-cones), [cones confirmados e tentativos](#cones-confirmados-e-tentativos), [cor geométrica](#cor-geométrica), [congelamento do mapa](#congelamento-do-mapa-freeze_after_laps), [reproject](#reproject), [detecções](#detecções), [memória de cones](#memória-de-cones-local_memory_s), [duplicados e fantasmas](#duplicados-e-fantasmas)
 - [Planejamento e controle](#planejamento-e-controle): [Mission](#mission), [EXPLORE e TRACK](#explore-e-track), [rota local](#rota-local), [trajetória global](#trajetória-global-rota-global), [track_fallback](#track_fallback), [TRACK_MAX_XTRACK](#track_max_xtrack), [xtrack](#xtrack), [aggr](#aggr-e-aggressiveness_per_lap), [v_cap](#v_cap), [min_speed e max_speed](#min_speed-e-max_speed), [max_lat_acc, max_lon_acc e max_lon_dec](#max_lat_acc-max_lon_acc-e-max_lon_dec), [folga](#folga-e-obs_folga_min), [PlannerParams](#plannerparams-e-planner_simyaml), [detector de volta](#detector-de-volta), [portão laranja](#portão-laranja-e-linha-de-chegada), [watchdog](#watchdog), [pure pursuit e PID](#pure-pursuit-e-pid)
-- [Testes e análise](#testes-e-análise): [FSDS](#fsds), [referee](#referee), [doo](#doo-cones-derrubados), [mapping_engine](#mapping_engine), [run](#run), [bag](#bag), [replay](#replay), [sim2d](#sim2d), [offline](#offline-testsoffline), [lote](#lote-rodar_lotesh), [launch files](#launch-files-simlaunchpy-e-slamlaunchpy), [esperar_topico e fim_troca](#esperar_topico-e-fim_troca), [resumo.tsv](#resumotsv), [voltas.csv](#voltascsv), [codigo_alterado](#codigo_alterado), [err_map](#err_map-err_map_alinhado-e-ate_alinhado), [erro lateral](#erro-lateral-e-longitudinal), [RMSE do mapa](#rmse-do-mapa), [ruído entre replays](#ruído-entre-replays), [baseline](#baseline), [Fase B da v1 como referência](#fase-b-da-v1-como-referência)
+- [Testes e análise](#testes-e-análise): [FSDS](#fsds), [referee](#referee), [doo](#doo-cones-derrubados), [mapping_engine](#mapping_engine), [run](#run), [bag](#bag), [replay](#replay), [sim2d](#sim2d), [offline](#offline-testsoffline), [lote](#lote-rodar_lotesh), [launch files](#launch-files-simlaunchpy-e-slamlaunchpy), [YAML dos nós](#yaml-dos-nós-config), [esperar_topico e fim_troca](#esperar_topico-e-fim_troca), [resumo.tsv](#resumotsv), [voltas.csv](#voltascsv), [codigo_alterado](#codigo_alterado), [err_map](#err_map-err_map_alinhado-e-ate_alinhado), [erro lateral](#erro-lateral-e-longitudinal), [RMSE do mapa](#rmse-do-mapa), [ruído entre replays](#ruído-entre-replays), [baseline](#baseline), [Fase B da v1 como referência](#fase-b-da-v1-como-referência)
 - [Logs e eventos](#logs-e-eventos): [arquivos .jsonl](#arquivos-jsonl-e-telemetria), [run_start e run_end](#run_start-e-run_end), [frame e ctl](#frame-e-ctl), [lap_closed](#lap_closed), [lap_check e lap_check_pose](#lap_check-e-lap_check_pose), [mode_switch](#mode_switch), [traj_build e motivos](#traj_build-e-seus-motivos-reason), [traj_build_fail](#traj_build_fail), [map_frozen, map_reprojected e map_snapshot](#map_frozen-map_reprojected-e-map_snapshot), [lap_summary](#lap_summary), [slam_status, loop_closure e map_odom_jump](#slam_status-loop_closure-e-map_odom_jump), [cones_contrato](#cones_contrato), [sentinelas da troca](#sentinelas-da-troca-v2_)
 
 ---
@@ -214,11 +214,11 @@ No Cartographer, a **trajetória 0** é a do mapeamento (voltas 1 a 3) e a **tra
 
 O `troca_v2.py` faz a troca automática da A10 v2. Ele funciona como uma **porta**: repassa as nuvens e a odometria de `/mapping/*` para `/v2/*`, que é o que o Cartographer lê, e segura os dados durante a troca para entregá-los em ordem depois.
 
-- **Quando troca:** depois do 3º cruzamento da largada, medido pela TF `map->base_link` (afastou-se mais de 50 m e voltou a menos de 5 m, três vezes), e só numa **reta**: taxa de giro abaixo de 8 °/s mantida por 0,5 s. Se não achar reta em 40 m, troca assim mesmo.
+- **Quando troca:** depois do 3º cruzamento da largada, medido pela TF `map->base_link` (afastou-se mais de 50 m e voltou a menos de 5 m, três vezes), e só numa **reta**: taxa de giro abaixo de 8 °/s mantida por 0,5 s. Se não achar reta em 40 m, troca assim mesmo. Esses limiares ficam no `troca_v2.yaml` ([YAML dos nós](#yaml-dos-nós-config)).
 - **Ao vivo:** sobe em todo `rodar_simulacao.sh` com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`).
 - Se a troca abortar antes do finish, o run segue mapeando ([sentinela](#sentinelas-da-troca-v2_) `V2_ABORTADA`).
 
-- Onde: `src/slam/mapping_slam/troca_v2.py`, `tests/rodar_simulacao.sh`, `tests/rodar_replay_localizacao.sh`.
+- Onde: `src/slam/mapping_slam/troca_v2.py`, `src/slam/config/troca_v2.yaml`, `tests/rodar_simulacao.sh`, `tests/rodar_replay_localizacao.sh`.
 
 ### Janela de 2,5 m
 
@@ -309,9 +309,9 @@ Ao **fechar a volta N** (`freeze_after_laps` = **3** no CarNode; 0 = nunca), o m
 
 ### Reproject
 
-O CarNode **refaz o mapa de cones** com as poses otimizadas pelo Cartographer. Ele guarda todas as [detecções](#detecções) com o carimbo, consulta a trajetória 0 a cada 2 s e, quando algum nó se moveu mais de `REPROJECT_MIN_MOVE` = 0,3 m, reposiciona cada detecção pela pose daquele instante.
+O CarNode **refaz o mapa de cones** com as poses otimizadas pelo Cartographer. Ele guarda todas as [detecções](#detecções) com o carimbo, consulta a trajetória 0 a cada 2 s e, quando algum nó se moveu mais de `reproject_min_move_m` = 0,3 m, reposiciona cada detecção pela pose daquele instante.
 
-- Também é forçado ao fechar as voltas 1, 2 e 3 e 10 s depois do congelamento (`REPROJECT_AFTER_FREEZE_S`).
+- Também é forçado ao fechar as voltas 1, 2 e 3 e 10 s depois do congelamento (`reproject_after_freeze_s`).
 - Com o mapa congelado, só entram as detecções de antes do congelamento.
 - Em TRACK, depois de um reproject, a trajetória é refeita (motivo `loop_closure`).
 
@@ -351,7 +351,7 @@ A máquina de estados do pipeline, **sem ROS**. O CarNode e o sim2d chamam exata
 Os dois modos da missão:
 
 - **EXPLORE:** a primeira volta. O carro segue a [rota local](#rota-local) montada só com os cones vistos e constrói o mapa global de cones.
-- **TRACK:** com a [trajetória global](#trajetória-global-rota-global) pronta, o carro a segue com o perfil de velocidade. A cada volta, a trajetória é refeita com mais [agressividade](#aggr-e-aggressiveness_per_lap). O controle roda num timer próprio de 20 Hz (`TRACK_CONTROL_HZ`, no `carNode.py`).
+- **TRACK:** com a [trajetória global](#trajetória-global-rota-global) pronta, o carro a segue com o perfil de velocidade. A cada volta, a trajetória é refeita com mais [agressividade](#aggr-e-aggressiveness_per_lap). O controle roda num timer próprio de 20 Hz (`track_control_hz`, no `planner_sim.yaml`).
 
 A troca EXPLORE→TRACK acontece quando um [`traj_build`](#traj_build-e-seus-motivos-reason) dá certo, normalmente o `pre_lap1`, pouco antes de cruzar a linha. Se falhar, o carro continua em EXPLORE e tenta de novo a cada `RETRY_PERIOD` = 2,0 s. Gera o evento [`mode_switch`](#mode_switch).
 
@@ -441,7 +441,7 @@ Não confundir com o `safety_margin` = 0,9 m, que é a distância mínima até o
 
 ### PlannerParams e planner_sim.yaml
 
-O `PlannerParams` é o objeto imutável com os 9 parâmetros ajustáveis do planejador global: `safety_margin`, `min_traj_clearance`, `min_smooth_corridor`, as três acelerações, `min_speed`, `max_speed` e `aggressiveness_per_lap`. O `planner_sim.yaml` traz os mesmos valores como parâmetros `planner.*` do CarNode, lidos uma vez na subida (`rodar_simulacao.sh --params <yaml>`). Todo valor precisa de ponto decimal (6.0, não 6), e um valor incoerente derruba o nó com `ValueError`.
+O `PlannerParams` é o objeto imutável com os 9 parâmetros ajustáveis do planejador global: `safety_margin`, `min_traj_clearance`, `min_smooth_corridor`, as três acelerações, `min_speed`, `max_speed` e `aggressiveness_per_lap`. O `planner_sim.yaml` traz os mesmos valores como parâmetros `planner.*` do CarNode, lidos uma vez na subida (`rodar_simulacao.sh --params <yaml>`). Desde a Fase 6 (item 4), o mesmo arquivo traz também os outros parâmetros de ajuste do CarNode (ver [YAML dos nós](#yaml-dos-nós-config)). Todo valor precisa de ponto decimal (6.0, não 6), e um valor incoerente derruba o nó com `ValueError`.
 
 - Onde: `src/pipeline/autonomous_vehicle/autonomous_vehicle/planner_params.py`, `src/pipeline/autonomous_vehicle/config/planner_sim.yaml`, `tests/unitarios/test_planner_*.py`.
 
@@ -464,7 +464,7 @@ A linha de chegada é o centro do primeiro par de cones **laranja grande** visto
 
 ### Watchdog
 
-A parada de segurança do CarNode: se ficar mais de `cones_timeout_s` = 0,5 s sem cones novos (ou 2,0 s em TRACK, `TRACK_STALE_S`), ele freia (evento `cones_stale`). O mesmo vale para a INS (`ins_timeout_s` = 0,2 s).
+A parada de segurança do CarNode: se ficar mais de `cones_timeout_s` = 0,5 s sem cones novos (ou 2,0 s em TRACK, `track_stale_s`), ele freia (evento `cones_stale`). O mesmo vale para a INS (`ins_timeout_s` = 0,2 s).
 
 - Onde: `CarNode._watchdog` no `carNode.py`.
 
@@ -507,7 +507,7 @@ O repositório irmão, que fica ao lado do `mapping_cartographer` ou no caminho 
 
 ### run
 
-Uma execução ao vivo no FSDS ou um replay. Cada um ganha uma pasta `runs/<data_hora>/` com os `.jsonl`, os `.log` de cada nó, os `.lua` e o `sbg_mock.yaml` usados, o YAML do planejador e o bag. Num run do `sim.launch.py`, os logs ficam em `ros_log/` e cada `<nó>.log` é um symlink para o dele, com as linhas prefixadas por `[<nó>-<N>] `; o PID do launch fica em `LAUNCH_PID`. A pasta do run atual fica em `runs/CURRENT`. `runs/` fica fora do git.
+Uma execução ao vivo no FSDS ou um replay. Cada um ganha uma pasta `runs/<data_hora>/` com os `.jsonl`, os `.log` de cada nó, os `.lua` e os [YAML dos nós](#yaml-dos-nós-config) usados (o do CarNode, o `sbg_mock.yaml` e os demais) e o bag. Num run do `sim.launch.py`, os logs ficam em `ros_log/` e cada `<nó>.log` é um symlink para o dele, com as linhas prefixadas por `[<nó>-<N>] `; o PID do launch fica em `LAUNCH_PID`. A pasta do run atual fica em `runs/CURRENT`. `runs/` fica fora do git.
 
 - Onde: `tests/rodar_simulacao.sh`; `docs/TESTE_FSDS.md` ("O que cada arquivo de log tem").
 
@@ -555,6 +555,27 @@ Desde a Fase 6 (item 3), os nós do run ao vivo sobem por `ros2 launch mapping_s
 O replay da A10 v2 também tem launch: `ros2 launch mapping_simulacao replay.launch.py bag:=<pasta do bag>` (argumentos `taxa`, `map_lua`, `run_dir`, `monitores`, `occupancy_grid`). Ele sobe a mesma pilha (`slam.launch.py`) com `use_sim_time`, espera o `V2_READY`, toca o bag com `--clock` e, quando o bag acaba, faz a consulta final e encerra. Faz o mesmo que o `rodar_replay_localizacao.sh --modo b --lua <map_lua>` e grava o run com o mesmo nome (`v2_b_<run>_<data_hora>_<lua>`). Só roda no PC: o `--clock` do `ros2 bag play` não existe no Foxy. Não encerra sobras de outros runs: rode sozinho. O modo a continua só no script.
 
 - Onde: `src/simulacao/launch/sim.launch.py`, `src/simulacao/launch/replay.launch.py`, `src/slam/launch/slam.launch.py`, `src/slam/mapping_slam/launch_util.py`.
+
+### YAML dos nós (config/)
+
+Desde a Fase 6 (item 4), os valores de ajuste de cada nó (limiares, tempos, taxas, distâncias) ficam num YAML em `config/` do pacote, carregado pelos launch files e copiado para o [run](#run). O padrão no código é o mesmo valor: sem o YAML, nada muda. O que fica no código é convenção, constante física, nome de frame ou tópico e detalhe interno (prazos do protocolo da troca, telemetria).
+
+| YAML | nó | o que tem | carregado por |
+|---|---|---|---|
+| `autonomous_vehicle/config/planner_sim.yaml` | CarNode | `planner.*` ([PlannerParams](#plannerparams-e-planner_simyaml)), detector de volta, congelamento, memória, reproject, controle e [watchdog](#watchdog), contrato dos cones | `sim.launch.py` (`params:=`, `--params` do script) |
+| `autonomous_vehicle/config/odom2d.yaml` | odom2d | `yaw_offset_deg` | `sim.launch.py`, `replay.launch.py` |
+| `autonomous_vehicle/config/cloud_leveler.yaml` | cloud_leveler | `lidar_z`, `max_range` | `sim.launch.py`, `replay.launch.py` |
+| `mapping_slam/config/troca_v2.yaml` | troca_v2 | detecção da volta e da reta | `slam.launch.py` |
+| `mapping_simulacao/config/sbg_mock.yaml` | sbg_mock | driver do SBG e modelo de erro | `sim.launch.py` (`sbg_params:=`) |
+| `mapping_simulacao/config/fsds_bridge.yaml` | ponte do FSDS | montagem, LiDAR, percepção interna, GT | `sim.launch.py` |
+
+- Lidos uma vez, na subida: para mudar um valor, edite o YAML e reinicie o nó (os YAML são instalados pelo colcon: com `--symlink-install`, a edição vale sem recompilar).
+- Double sempre com ponto decimal (`10.0`, não `10`): o Humble recusa inteiro em parâmetro double e o nó não sobe.
+- O que vem do launch passa por cima do YAML: tópicos, `use_sim_time`, `mapa`, a fiação do `troca_v2` (`modo`, `ao_vivo`, `troca_max_s`, `esperar_voltas_carnode`).
+- Andam juntos: `freeze_after_laps` (CarNode), `n_laps` (`troca_v2.yaml`) e `esperar_voltas_carnode` (`sim.launch.py`), hoje os três = 3; e a altura do LiDAR, que está no `cloud_leveler.yaml`, no `fsds_bridge.yaml` e na TF estática do launch.
+- Os `rodar_replay*.sh` sobem os nós do código-fonte, sem os YAML: rodam com os padrões do código, que são os mesmos valores.
+- As constantes das bibliotecas do CarNode (`control.py`, `coneMapper.py`, `core.py`, `localMemory.py`, `pathPlanning.py`, `globalPlanning.py`) ainda ficam no código (PR separado).
+- Onde: `config/` de cada pacote; `tests/unitarios/test_params_yaml.py` confere que toda chave é declarada no nó com o mesmo tipo.
 
 ### esperar_topico e fim_troca
 
