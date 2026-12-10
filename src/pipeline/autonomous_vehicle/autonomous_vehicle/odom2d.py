@@ -33,6 +33,7 @@ Outro local/pista: recalcular pela formula acima com lat/lon do /imu/nav_sat_fix
 
 Parametros: in_topic (/imu/odometry), out_topic (/mapping/odom_2d),
             yaw_offset_deg (+0.801: convergencia UTM em Campinas; 0 desliga)
+O valor de ajuste fica em config/odom2d.yaml (o padrao no codigo e o mesmo).
 """
 import math
 

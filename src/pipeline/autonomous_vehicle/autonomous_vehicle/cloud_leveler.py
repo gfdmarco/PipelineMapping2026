@@ -17,6 +17,7 @@ Parametros:
   out_topic  (/mapping/points_level) nuvem nivelada (so x, y, z)
   lidar_z    (0.55)                  altura do LiDAR acima do chao (m) -- MEDIR no carro
   max_range  (0.0)                   > 0 descarta pontos alem disso antes do ajuste
+lidar_z e max_range ficam em config/cloud_leveler.yaml (o padrao no codigo e o mesmo).
 No carro: conferir que o frame da nuvem tem z para cima (FLU) e que o LiDAR
 esta montado quase nivelado (o ajuste aceita ate ~6 graus; alem disso a nuvem
 sai sem nivelar e o evento 'level_fail' aparece na telemetria).

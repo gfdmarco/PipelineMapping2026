@@ -1,0 +1,10 @@
+# Parametros do odom2d (odom2d.py): /imu/odometry -> /mapping/odom_2d (so yaw, z = 0).
+# Carregado pelo sim.launch.py e pelo replay.launch.py (mapping_simulacao). Os
+# padroes no codigo sao estes mesmos valores: sem o YAML nada muda.
+# Double sempre com ponto decimal (0.0, nao 0): o Humble recusa inteiro em double.
+odom2d:
+  ros__parameters:
+    # graus somados ao yaw: convergencia meridiana UTM (norte verdadeiro -> norte da
+    # grade, igual a posicao). +0.801 = Campinas (zona 23); outro local: recalcular
+    # pela formula da docstring do odom2d.py. 0.0 desliga.
+    yaw_offset_deg: 0.801

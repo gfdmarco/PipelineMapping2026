@@ -1,3 +1,5 @@
+from glob import glob
+
 from setuptools import find_packages, setup
 
 package_name = 'autonomous_vehicle'
@@ -10,8 +12,9 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        # padrao do params:= do sim.launch.py (mapping_simulacao)
-        ('share/' + package_name + '/config', ['config/planner_sim.yaml']),
+        # planner_sim.yaml (padrao do params:= do sim.launch.py), odom2d.yaml e
+        # cloud_leveler.yaml (sim.launch.py e replay.launch.py, mapping_simulacao)
+        ('share/' + package_name + '/config', glob('config/*.yaml')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
