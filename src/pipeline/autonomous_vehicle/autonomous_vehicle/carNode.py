@@ -10,16 +10,14 @@ Fluxo por frame (disparado pela CHEGADA dos cones, como no carro real):
 
 INS: este no NAO sabe se fala com o SBG real (sbg_device, no carro) ou com o
 sbg_mock.py (simulacao) -- os dois publicam o mesmo /imu/odometry e a mesma TF
-odom->base_link. O FSDS aqui so e usado para ATUAR (setCarControls) e para a
-percepcao interna opcional.
+odom->base_link. O FSDS aqui so e usado para ATUAR (setCarControls).
 
 Toda a logica fica em core.py (sem ROS), que o simulador 2D tambem roda.
 Telemetria: <MAPPING_RUN_DIR>/carNode.jsonl (ver telemetry.py).
 
 Parametros ROS principais:
-    cones_topic              (/lidar_node/cones)  saida da Percepcao (FSDS: main.py)
-    cones_msg                ('posearray') contrato com carimbo (abaixo);
-                             'array' = contrato antigo Float32MultiArray, sem carimbo
+    cones_topic              (/lidar_node/cones)  saida da Percepcao (FSDS: main.py),
+                             sempre geometry_msgs/PoseArray (contrato abaixo)
 
 Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     header.stamp     horario da CAPTURA do LiDAR usado nos cones (nao o de envio)
@@ -39,7 +37,6 @@ Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     nada chega e o watchdog freia). Cone com NaN/inf e descartado.
     Telemetria 'cones_contrato' a cada 5 s: idade (chegada - carimbo), descartes.
     Ver docs/INTERFACES.md.
-    use_internal_perception  (False) True = YOLO proprio (modo antigo)
     min_distance_traveled_m / position_threshold_m / heading_threshold_deg /
     rearm_distance_m         detector de volta
     cones_timeout_s          (0.5) sem cones novos por mais que isso -> freia
@@ -93,7 +90,6 @@ fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
-INTERNAL_PERCEPTION_HZ = 20
 TRACK_CONTROL_HZ = 20        # laco de controle do TRACK (nao espera os cones)
 REPROJECT_MIN_MOVE = 0.3     # m: correcao do SLAM menor que isso nao refaz o mapa
 REPROJECT_AFTER_FREEZE_S = 10.0  # s: reproject forcado depois do congelamento (cobre a
@@ -123,11 +119,6 @@ class CarNode(Node):
         super().__init__("CarNode")
         p = self.declare_parameter
         p('cones_topic', '/lidar_node/cones')
-        # 'posearray' = contrato com carimbo (PoseArray, classe em z, ver acima):
-        # o mapa usa a TF map->base_link NO STAMP (sem erro de latencia).
-        # 'array' = contrato antigo (Float32MultiArray, sem stamp).
-        p('cones_msg', 'posearray')
-        p('use_internal_perception', False)
         p('min_distance_traveled_m', 30.0)
         p('position_threshold_m', 6.0)
         p('heading_threshold_deg', 30.0)
@@ -206,17 +197,12 @@ class CarNode(Node):
         self.published_laps = 0
         self.published_traj = None
 
-        if g('use_internal_perception'):
-            from . import perception          # so importa YOLO se for usar
-            self.perception = perception.Perception(self.client)
-            self.create_timer(1.0 / INTERNAL_PERCEPTION_HZ, self._internal_perception)
-        elif g('cones_msg') == 'posearray':
-            # BEST_EFFORT casa com publicador best_effort (Percepcao) e reliable (FSDS)
-            self._contrato_init()
-            self.create_subscription(PoseArray, g('cones_topic'), self._cb_cones_pa,
-                                     qos_profile_sensor_data)
-        else:
-            self.create_subscription(Float32MultiArray, g('cones_topic'), self._cb_cones, 10)
+        # Contrato com carimbo (PoseArray, classe em z, ver acima): o mapa usa a TF
+        # map->base_link NO STAMP (sem erro de latencia). BEST_EFFORT casa com
+        # publicador best_effort (Percepcao) e reliable (FSDS).
+        self._contrato_init()
+        self.create_subscription(PoseArray, g('cones_topic'), self._cb_cones_pa,
+                                 qos_profile_sensor_data)
 
         self.create_timer(0.1, self._watchdog)
         # TRACK: rota = trajetoria global + pose (TF), nao depende da percepcao
@@ -225,8 +211,7 @@ class CarNode(Node):
         self.last_ctl_time = None
         self.create_timer(1.0 / TRACK_CONTROL_HZ, self._track_control)
         self.create_timer(1.0, self._publish_map)
-        self.tele.event("run_start", cones_topic=g('cones_topic'), cones_msg=g('cones_msg'),
-                        internal_perception=g('use_internal_perception'),
+        self.tele.event("run_start", cones_topic=g('cones_topic'),
                         min_distance=g('min_distance_traveled_m'),
                         pos_threshold=g('position_threshold_m'),
                         heading_threshold_deg=g('heading_threshold_deg'),
@@ -321,12 +306,6 @@ class CarNode(Node):
         if self.controlEnabled:
             self.client.setCarControls(fsds.CarControls(throttle=0.0, steering=0.0, brake=0.5))
 
-    def _cb_cones(self, msg):
-        flat = np.asarray(msg.data, dtype=float)
-        cones = flat.reshape(-1, 3) if flat.size % 3 == 0 and flat.size else np.empty((0, 3))
-        cones = cones[np.isfinite(cones).all(axis=1)]
-        self.process(cones)
-
     def _contrato_init(self):
         """Estado da telemetria do contrato de cones (janela de CONES_STATS_PERIOD_S)."""
         self.cs_t0 = None                 # ns da chegada que abriu a janela
@@ -411,13 +390,6 @@ class CarNode(Node):
             self.detections.append((stamp.nanoseconds * 1e-9, cones.copy(),
                                     self.mission.lap_count))
         self.process(cones, self.get_pose("map", stamp), self.get_pose("odom", stamp))
-
-    def _internal_perception(self):
-        [image] = self.client.simGetImages(
-            [fsds.ImageRequest(camera_name='ZED_RGB', image_type=fsds.ImageType.Scene,
-                               pixels_as_float=False, compress=True)], vehicle_name='FSCar')
-        cones = self.perception.detectCones(image)
-        self.process(np.asarray(cones, dtype=float).reshape(-1, 3) if np.size(cones) else np.empty((0, 3)))
 
     def process(self, cones, pose_meas=None, pose_odom_meas=None):
         now = self.get_clock().now()
@@ -556,7 +528,7 @@ class CarNode(Node):
             self._debug_map("fim_do_run")
         except Exception:
             pass
-        try:   # resumo final dos cones (so existe com cones_msg:=posearray)
+        try:   # resumo final dos cones (cs_t0 = None se nenhuma msg chegou)
             if getattr(self, "cs_t0", None) is not None:
                 self._contrato_emit(self.get_clock().now().nanoseconds, final=True)
         except Exception:

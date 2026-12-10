@@ -213,13 +213,13 @@ def qos_best_effort_e_reliable(mod):
         rclpy.shutdown()
 
 
-def _carnode_real(mod, cones_msg):
+def _carnode_real(mod):
     """CarNode de verdade (fsds com stub) com a telemetria do harness."""
     import rclpy
     run_dir = os.path.join(os.environ.get('TMPDIR', '/tmp'), f'contrato_cones_{os.getpid()}')
     os.environ.setdefault('MAPPING_RUN_DIR', run_dir)
     os.makedirs(os.environ['MAPPING_RUN_DIR'], exist_ok=True)
-    rclpy.init(args=['--ros-args', '-p', f'cones_msg:={cones_msg}',
+    rclpy.init(args=['--ros-args',
                      '-p', f'cones_topic:=/teste_contrato/final_{os.getpid()}'])
     car = mod.CarNode()
     car.tele.close()
@@ -230,26 +230,26 @@ def _carnode_real(mod, cones_msg):
 
 @case
 def resumo_final_destroy_node(mod):
-    """destroy_node emite o ultimo 'cones_contrato' (final=True) com posearray, e nao
-    quebra nem emite nada com cones_msg:=array."""
+    """destroy_node emite o ultimo 'cones_contrato' (final=True) depois de msgs, e nao
+    quebra nem emite nada se nenhuma msg chegou."""
     import rclpy
-    for modo in ('posearray', 'array'):
-        car = _carnode_real(mod, modo)
+    for com_msgs in (True, False):
+        car = _carnode_real(mod)
         try:
-            if modo == 'posearray':
+            if com_msgs:
                 stamp = car.get_clock().now().nanoseconds
                 for _ in range(2):          # 2 msgs na mesma janela (< 5 s): sem evento ainda
                     car._cb_cones_pa(H.pose_array([(5, 1, 0), (6, 1, 7)], stamp))
                 assert not car.tele.of('cones_contrato'), "evento antes do fim da janela"
             car.destroy_node()              # nao pode lancar
             ev = car.tele.of('cones_contrato')
-            if modo == 'posearray':
-                assert ev, "posearray: destroy_node nao emitiu o resumo final"
+            if com_msgs:
+                assert ev, "destroy_node nao emitiu o resumo final"
                 assert ev[-1].get('final') is True and ev[-1].get('n_msgs') == 2 \
-                    and ev[-1].get('n_cor_invalida') == 2, f"posearray: resumo {ev[-1]}"
+                    and ev[-1].get('n_cor_invalida') == 2, f"resumo {ev[-1]}"
             else:
-                assert not ev, f"array: emitiu cones_contrato {ev}"
-            assert car.tele.of('run_end'), f"{modo}: run_end nao emitido"
+                assert not ev, f"sem msgs: emitiu cones_contrato {ev}"
+            assert car.tele.of('run_end'), f"com_msgs={com_msgs}: run_end nao emitido"
         finally:
             rclpy.shutdown()
 

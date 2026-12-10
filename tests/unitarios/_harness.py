@@ -3,7 +3,7 @@
 load_carnode(alvo): importa o carNode.py do pacote real ('novo', o unico alvo)
 como autonomous_vehicle.carNode_novo, com o resto do pacote vindo de
 src/pipeline e o modulo fsds substituido por um stub.
-fake_self(mod): objeto minimo para chamar CarNode._cb_cones_pa / _cb_cones
+fake_self(mod): objeto minimo para chamar CarNode._cb_cones_pa
 sem instanciar o no (relogio controlado, process/tele gravando).
 """
 import importlib.util

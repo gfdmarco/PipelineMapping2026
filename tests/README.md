@@ -19,11 +19,10 @@ Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link�
 
 | Opção | O que faz |
 |---|---|
-| (nenhuma) | pipeline completo, com o CarNode dirigindo |
+| (nenhuma) | pipeline completo, com o CarNode dirigindo. Sempre com a troca para localização pura (A10 v2): mapeia as voltas 1 a 3 e troca sozinho (modo b, `fsds_cartographer_janela25.lua`). Se a troca abortar antes do finish, avisa e segue mapeando. Detalhes em `src/slam/localizacao/README.md`. A antiga opção `--localizacao` agora dá erro |
 | `--no-car` | sem CarNode: o carro fica parado ou você dirige pelo teclado |
 | `--no-viewer` | sem o `map_viewer` (matplotlib), para runs longos. Encerra com Ctrl+C |
 | `--no-bag` | não grava o rosbag (a gravação ocupa ~0,5 MB/s) |
-| `--localizacao` | A10 v2: mapeia as voltas 1 a 3 e troca sozinho para localização pura (modo b, `fsds_cartographer_janela25.lua`). Detalhes em `src/slam/localizacao/README.md` |
 | `--mapa <nome>` | nome do mapa aberto no FSDS, entregue ao CarNode no parâmetro `mapa`. Válidos: `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`; outro nome para o script. Sem `--mapa`: `desconhecido` |
 | `--params <yaml>` | parâmetros do planejador global (`planner.*`) do CarNode. Padrão: `src/pipeline/autonomous_vehicle/config/planner_sim.yaml`. O YAML usado é copiado para o run; os valores são lidos só na subida (mudar com o nó rodando é recusado). O script confere o YAML antes de subir o pipeline e para se houver chave desconhecida, valor sem ponto decimal ou valor incoerente |
 | `INS_ERROR=ins` | padrão: erros do SBG Ellipse2-D |
@@ -38,7 +37,7 @@ Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link�
 
 Feche a janela do **map_viewer**, espere o terminal mostrar `Logs em ...` e só depois feche o FSDS.
 
-Evite o Ctrl+C: o Cartographer e a troca recebem o sinal direto e, com `--localizacao`, a consulta final da trajetória 0 se perde (pendência registrada no `docs/BASELINE.md`, 07/12). Com `--no-viewer`, o Ctrl+C é o único jeito de encerrar.
+Evite o Ctrl+C: o Cartographer e a troca recebem o sinal direto e a consulta final da trajetória 0 se perde (pendência registrada no `docs/BASELINE.md`, 07/12). Com `--no-viewer`, o Ctrl+C é o único jeito de encerrar.
 
 ### Diagnóstico de 30 s
 
@@ -61,11 +60,10 @@ Para cada mapa, ele fecha o FSDS que estiver aberto, abre o FSDS direto na pista
 
 | Opção | O que faz |
 |---|---|
-| (nenhuma) | os 7 mapas (`TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3`), 10 voltas cada, com `--localizacao` |
+| (nenhuma) | os 7 mapas (`TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3`), 10 voltas cada (com a troca para localização pura, padrão do `rodar_simulacao.sh`) |
 | `--voltas <n>` | voltas por mapa (padrão 10) |
 | `--mapas "<m1> <m2> ..."` | só esses mapas, nessa ordem. Ex.: `--voltas 2 --mapas "TrainingMap CompetitionMap1"` para um teste rápido |
 | `--params <yaml>` | repassado ao `rodar_simulacao.sh` |
-| `--sem-localizacao` | roda sem `--localizacao` (sem a troca da A10 v2) |
 | `--no-bag` | repassado ao `rodar_simulacao.sh` (sem rosbag) |
 | `--timeout-volta <s>` | desiste do mapa se passar esse tempo sem volta nova (padrão 240 s; a 1ª volta ganha +120 s pela subida e pela exploração) |
 | `--permitir-alterado` | roda mesmo com a árvore do git suja (só para teste) |
@@ -156,10 +154,11 @@ python3 unitarios/test_contrato_offline.py --alvo novo
 |---|---|
 | `ECONNREFUSED` e `Retry connection over the limit` na ponte | O FSDS não estava aberto ou a pista ainda não tinha carregado. Encerre, espere a pista carregar e rode de novo |
 | `ERRO: .../mapping_engine/... nao encontrado` | O `mapping_engine` não está ao lado desta pasta. Clone-o lá ou defina `MAPPING_ENGINE_DIR` |
-| `ERRO: --localizacao precisa de ...` | Falta um arquivo de `src/slam/localizacao` ou de `src/slam/config` |
+| `ERRO: --localizacao nao existe mais` | A troca para localização pura agora é o padrão: rode sem a opção |
+| `ERRO: a localizacao pura (A10 v2) precisa de ...` | Falta um arquivo de `src/slam/localizacao` ou de `src/slam/config` |
 | `AVISO: /imu/odometry nao apareceu em 60 s` | A INS simulada não alinhou. Veja `runs/<data_hora>/sbg_mock.log` |
 | `[EV ins_stale]` e o carro freado nos primeiros segundos | Normal: a INS leva 5 s para alinhar (`nav_position_delay_s`) |
 | Duas trajetórias no viewer (a "teia de aranha") | Sobrou um `cartographer_node` de outro run. O script encerra as sobras ao começar. Confira com `pgrep -af cartographer_node` |
-| `ERRO A10: ...` com `--localizacao` | A troca falhou e o script freou o carro. Veja `troca_v2.log` e `eventos_v2.jsonl` no run |
+| `ERRO A10: ...` | A troca falhou e o script freou o carro. Veja `troca_v2.log` e `eventos_v2.jsonl` no run |
 | `local_memory_s:=0` rejeitado | O Humble não aceita o inteiro: use `local_memory_s:=0.0` |
 | `ERRO: bag nao encontrado em ...` no replay | Copie o run de referência para `../runs/` ou passe a pasta do bag |

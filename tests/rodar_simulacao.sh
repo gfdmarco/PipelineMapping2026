@@ -4,14 +4,16 @@
 # Pre-requisito: FSDS aberto (mapa carregado). O source do ROS2 (humble) e
 # feito aqui mesmo.
 #
+# Localizacao pura (A10 v2, modo b, janela 2,5 m) e o comportamento padrao: mapeia
+# as voltas 1-3, troca sozinho para localizacao pura e localiza ate o fim
+# (src/slam/localizacao/troca_v2.py; ver o README de la). Se a troca abortar antes
+# do finish, avisa e segue mapeando. A antiga opcao --localizacao nao existe mais.
+#
 # Uso:
 #   ./rodar_simulacao.sh              -> bridge + Cartographer + loop_monitor + viz + CarNode + map_viewer + rosbag
 #   ./rodar_simulacao.sh --no-car     -> sem CarNode (dirige voce, ou so para olhar o SLAM)
 #   ./rodar_simulacao.sh --no-viewer  -> sem matplotlib (rodadas longas)
 #   ./rodar_simulacao.sh --no-bag     -> sem gravar rosbag (a gravacao ocupa ~0,5 MB/s)
-#   ./rodar_simulacao.sh --localizacao -> A10 v2 (modo b, janela 2,5 m): mapeia as voltas 1-3,
-#                            troca sozinho para localizacao pura e localiza ate o fim
-#                            (src/slam/localizacao/troca_v2.py; ver o README de la)
 #   ./rodar_simulacao.sh --mapa TrainingMap -> nome do mapa aberto no FSDS (vai para o
 #                            parametro 'mapa' do CarNode). Validos: TrainingMap,
 #                            CompetitionMapTestday1..3, CompetitionMap1..3, CustomMap.
@@ -35,18 +37,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export MAPPING_ROOT="$(dirname "$SCRIPT_DIR")"
 export MAPPING_ENGINE_DIR="${MAPPING_ENGINE_DIR:-$(dirname "$MAPPING_ROOT")/mapping_engine}"
 M="$MAPPING_ROOT"
-CONFIG_DIR="$M/src/slam/config"          # os 3 lua (mapeamento, janela25, localizacao)
+CONFIG_DIR="$M/src/slam/config"          # lua de mapeamento (janela25) e de localizacao
 BRIDGE="$M/src/simulacao/main.py"
 SBG_MOCK="$M/src/simulacao/sbg_mock.py"
 SBG_YAML="$M/src/simulacao/sbg_mock.yaml"
 INS_ERROR=${INS_ERROR:-${ODOM_MODE:-ins}}
 PIPE="$M/src/pipeline/autonomous_vehicle"
-# A10 v2 (so com --localizacao)
+# A10 v2 (localizacao pura, sempre)
 LOC_PY_DIR="$M/src/slam/localizacao"     # troca_v2.py, svc_util_mt.py, fase_b_start.py
 V2_MAP_LUA="fsds_cartographer_janela25.lua"
 V2_LOC_LUA="fsds_cartographer_localization.lua"
 
-RUN_CAR=1; RUN_VIEWER=1; RUN_BAG=1; RUN_LOC=0
+RUN_CAR=1; RUN_VIEWER=1; RUN_BAG=1
 PARAMS="$PIPE/config/planner_sim.yaml"   # parametros planner.* do CarNode
 MAPA="desconhecido"; MAPA_DADO=0
 MAPAS_VALIDOS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapTestday3 CompetitionMap1 CompetitionMap2 CompetitionMap3 CustomMap"
@@ -63,7 +65,9 @@ while [ $# -gt 0 ]; do
     --no-car) RUN_CAR=0;;
     --no-viewer) RUN_VIEWER=0;;
     --no-bag) RUN_BAG=0;;
-    --localizacao) RUN_LOC=1;;
+    --localizacao)
+      echo "ERRO: --localizacao nao existe mais: a troca para localizacao pura (A10 v2) agora e o padrao. Rode sem a opcao."
+      exit 1;;
     --params) valor "$1" "$2"; PARAMS="$2"; shift;;
     --mapa) valor "$1" "$2"; MAPA="$2"; MAPA_DADO=1; shift;;
     *) echo "ERRO: opcao desconhecida: $1"; uso; exit 1;;
@@ -113,12 +117,10 @@ for f in "$MAPPING_ENGINE_DIR/fsds_python/fsds" "$MAPPING_ENGINE_DIR/modelos/bes
   [ -e "$f" ] || { echo "ERRO: $f nao encontrado (clone o mapping_engine ao lado do mapping_cartographer e rode o instalar.sh, ou defina MAPPING_ENGINE_DIR)"; exit 1; }
 done
 
-if [ $RUN_LOC = 1 ]; then
-  for f in "$LOC_PY_DIR/troca_v2.py" "$LOC_PY_DIR/svc_util_mt.py" "$CONFIG_DIR/$V2_MAP_LUA" \
-           "$CONFIG_DIR/$V2_LOC_LUA" "$LOC_PY_DIR/fase_b_start.py"; do
-    [ -f "$f" ] || { echo "ERRO: --localizacao precisa de $f"; exit 1; }
-  done
-fi
+for f in "$LOC_PY_DIR/troca_v2.py" "$LOC_PY_DIR/svc_util_mt.py" "$CONFIG_DIR/$V2_MAP_LUA" \
+         "$CONFIG_DIR/$V2_LOC_LUA" "$LOC_PY_DIR/fase_b_start.py"; do
+  [ -f "$f" ] || { echo "ERRO: a localizacao pura (A10 v2) precisa de $f"; exit 1; }
+done
 
 # codigo do run (vai para o run_start do CarNode): um run com mudanca nao
 # commitada nao e reproduzivel pelo commit. runs/ esta no .gitignore, entao criar
@@ -135,12 +137,9 @@ echo "=== codigo: $MAPPING_COMMIT (alterado: ${MAPPING_DIRTY:-?}) ==="
 export MAPPING_RUN_DIR="$M/runs/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$MAPPING_RUN_DIR"
 echo "$MAPPING_RUN_DIR" > "$M/runs/CURRENT"      # outros terminais caem na mesma pasta
-cp "$CONFIG_DIR/fsds_cartographer.lua" "$MAPPING_RUN_DIR/"   # config usada fica junto do run
 cp "$SBG_YAML" "$MAPPING_RUN_DIR/"                            # idem para a INS
 [ $RUN_CAR = 1 ] && cp "$PARAMS" "$MAPPING_RUN_DIR/"          # idem para o planejador
-if [ $RUN_LOC = 1 ]; then
-  cp "$CONFIG_DIR/$V2_MAP_LUA" "$CONFIG_DIR/$V2_LOC_LUA" "$MAPPING_RUN_DIR/"   # os lua que valem neste run
-fi
+cp "$CONFIG_DIR/$V2_MAP_LUA" "$CONFIG_DIR/$V2_LOC_LUA" "$MAPPING_RUN_DIR/"   # os lua que valem neste run
 echo "=== RUN_DIR: $MAPPING_RUN_DIR ==="
 
 # Processos do pipeline. `ros2 run` abre o no como processo FILHO: matar so o
@@ -196,7 +195,7 @@ stop_bag() {
   BAG_PID=""
 }
 
-# --- A10 v2 (so com --localizacao) ---
+# --- A10 v2 (localizacao pura) ---
 TROCA_PID=""; VIGIA_PID=""
 # vivo = existe e nao e zumbi
 proc_vivo() { [ -n "$1" ] && [ -e "/proc/$1" ] && ! grep -q '^[^)]*) Z' "/proc/$1/stat" 2>/dev/null; }
@@ -204,7 +203,7 @@ proc_vivo() { [ -n "$1" ] && [ -e "/proc/$1" ] && ! grep -q '^[^)]*) Z' "/proc/$
 # Cartographer fica sem dados) -> freia o carro: SIGINT no CarNode, cujo
 # finally aplica brake=1.0 (o FSDS mantem o ultimo comando). O resto do
 # pipeline e o bag seguem, para diagnostico. V2_ABORTADA = troca abortada
-# antes do finish: so avisa (o run segue mapeando como sem --localizacao).
+# antes do finish: so avisa (o run segue mapeando, sem localizacao pura).
 vigia_a10() {
   local avisou=0
   while true; do
@@ -225,7 +224,7 @@ vigia_a10() {
       return
     fi
     if [ $avisou = 0 ] && [ -f "$MAPPING_RUN_DIR/V2_ABORTADA" ]; then
-      echo "AVISO A10: troca abortada antes do finish ($(cat "$MAPPING_RUN_DIR/V2_ABORTADA")); segue MAPEANDO como sem --localizacao"
+      echo "AVISO A10: troca abortada antes do finish ($(cat "$MAPPING_RUN_DIR/V2_ABORTADA")); segue MAPEANDO (sem localizacao pura)"
       avisou=1
     fi
     sleep 0.2
@@ -235,14 +234,12 @@ vigia_a10() {
 cleanup() {
   trap - EXIT INT TERM
   echo "Encerrando..."
-  if [ $RUN_LOC = 1 ]; then
-    touch "$MAPPING_RUN_DIR/ENCERRANDO"           # o vigia nao confunde o encerramento com falha
-    [ -n "$VIGIA_PID" ] && kill "$VIGIA_PID" 2>/dev/null
-    if proc_vivo "$TROCA_PID" && [ -f "$MAPPING_RUN_DIR/V2_SWITCH_DONE" ]; then
-      touch "$MAPPING_RUN_DIR/BAG_ENDED"          # consulta final do deslocamento da trajetoria 0
-      for _ in $(seq 1 25); do [ -f "$MAPPING_RUN_DIR/FINAL_DONE" ] && break; sleep 0.2; done
-      [ -f "$MAPPING_RUN_DIR/FINAL_DONE" ] || echo "(consulta final da trajetoria 0 nao terminou em 5 s)"
-    fi
+  touch "$MAPPING_RUN_DIR/ENCERRANDO"             # o vigia nao confunde o encerramento com falha
+  [ -n "$VIGIA_PID" ] && kill "$VIGIA_PID" 2>/dev/null
+  if proc_vivo "$TROCA_PID" && [ -f "$MAPPING_RUN_DIR/V2_SWITCH_DONE" ]; then
+    touch "$MAPPING_RUN_DIR/BAG_ENDED"            # consulta final do deslocamento da trajetoria 0
+    for _ in $(seq 1 25); do [ -f "$MAPPING_RUN_DIR/FINAL_DONE" ] && break; sleep 0.2; done
+    [ -f "$MAPPING_RUN_DIR/FINAL_DONE" ] || echo "(consulta final da trajetoria 0 nao terminou em 5 s)"
   fi
   stop_bag
   kill_pipeline
@@ -298,39 +295,27 @@ PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler
     --ros-args -p in_topic:=fsdsLidar3D -p lidar_z:=0.55 \
     > "$MAPPING_RUN_DIR/cloud_leveler.log" 2>&1 &
 
-if [ $RUN_LOC = 1 ]; then
-  echo "=== Cartographer (A10 v2: $V2_MAP_LUA, le /v2/* da porta do troca_v2.py) ==="
-  ros2 run cartographer_ros cartographer_node \
-      --configuration_directory "$CONFIG_DIR" \
-      --configuration_basename "$V2_MAP_LUA" \
-      --ros-args \
-      --remap odom:=/v2/odom_2d \
-      --remap points2:=/v2/points_level \
-      --remap imu:=/imu/data \
-      > "$MAPPING_RUN_DIR/cartographer.log" 2>&1 &
-
-  # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
-  ESPERAR_CARNODE=3; [ $RUN_CAR = 1 ] || ESPERAR_CARNODE=0
-  echo "=== A10 v2: troca_v2.py (porta /mapping/* -> /v2/*; troca depois da volta 3, esperar_voltas_carnode=$ESPERAR_CARNODE) ==="
-  python3 "$LOC_PY_DIR/troca_v2.py" --ros-args \
-      -p modo:=b -p out_dir:="$MAPPING_RUN_DIR" \
-      -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:="$V2_LOC_LUA" \
-      -p ao_vivo:=true -p troca_max_s:=1.0 -p esperar_voltas_carnode:=$ESPERAR_CARNODE \
-      > "$MAPPING_RUN_DIR/troca_v2.log" 2>&1 &
-  TROCA_PID=$!
-  vigia_a10 &
-  VIGIA_PID=$!
-else
-echo "=== Cartographer ==="
+echo "=== Cartographer (A10 v2: $V2_MAP_LUA, le /v2/* da porta do troca_v2.py) ==="
 ros2 run cartographer_ros cartographer_node \
     --configuration_directory "$CONFIG_DIR" \
-    --configuration_basename fsds_cartographer.lua \
+    --configuration_basename "$V2_MAP_LUA" \
     --ros-args \
-    --remap odom:=/mapping/odom_2d \
-    --remap points2:=/mapping/points_level \
+    --remap odom:=/v2/odom_2d \
+    --remap points2:=/v2/points_level \
     --remap imu:=/imu/data \
     > "$MAPPING_RUN_DIR/cartographer.log" 2>&1 &
-fi
+
+# sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
+ESPERAR_CARNODE=3; [ $RUN_CAR = 1 ] || ESPERAR_CARNODE=0
+echo "=== A10 v2: troca_v2.py (porta /mapping/* -> /v2/*; troca depois da volta 3, esperar_voltas_carnode=$ESPERAR_CARNODE) ==="
+python3 "$LOC_PY_DIR/troca_v2.py" --ros-args \
+    -p modo:=b -p out_dir:="$MAPPING_RUN_DIR" \
+    -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:="$V2_LOC_LUA" \
+    -p ao_vivo:=true -p troca_max_s:=1.0 -p esperar_voltas_carnode:=$ESPERAR_CARNODE \
+    > "$MAPPING_RUN_DIR/troca_v2.log" 2>&1 &
+TROCA_PID=$!
+vigia_a10 &
+VIGIA_PID=$!
 
 if [ $RUN_BAG = 1 ]; then
   echo "=== rosbag -> $MAPPING_RUN_DIR/bag ==="
