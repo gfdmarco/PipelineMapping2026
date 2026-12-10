@@ -60,7 +60,7 @@ O replay não sobe o CarNode nem o `rodar_simulacao.sh`. Ele só roda o Cartogra
 | Run | Pista | Comando (de `tests/`) |
 |---|---|---|
 | 1 | TrainingMap | `./rodar_simulacao.sh` |
-| 2 | CompetitionDayMap1 | `./rodar_simulacao.sh` |
+| 2 | CompetitionMap1 | `./rodar_simulacao.sh` |
 
 Abra o FSDS na pista e espere ela carregar antes de cada run. Para registrar o nome do mapa no `run_start`, acrescente `--mapa <nome>` (nomes válidos no `tests/README.md`). Deixe completar 5 voltas e encerre fechando a janela do map_viewer (evite o Ctrl+C).
 

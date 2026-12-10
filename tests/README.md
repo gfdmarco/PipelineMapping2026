@@ -8,7 +8,7 @@ Validação de uma mudança: os testes T0 a T4 (definições, comandos e critér
 
 ## Antes de rodar no FSDS
 
-1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionDayMap1).
+1. Abra o simulador pelo `mapping_engine/abrir_fsds.sh` e escolha a pista (TrainingMap ou CompetitionMap1).
 2. **Espere a pista carregar** e o carro aparecer. Se o `rodar_simulacao.sh` subir antes disso, a ponte não conecta e aparecem `ECONNREFUSED` e `Retry connection over the limit`.
 
 ## `rodar_simulacao.sh`: run ao vivo

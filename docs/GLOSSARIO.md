@@ -111,7 +111,7 @@ Os testes de validação criados para a migração (Etapa 6, Fase 5). O plano ta
 - **T0:** pastas antigas desligadas.
 - **T1:** testes sem simulador.
 - **T2:** replay. Passa se nenhuma volta de 4 a 17 piorar mais de 0,5 m na mediana do [err_map](#err_map-err_map_alinhado-e-ate_alinhado).
-- **T3:** ao vivo, 5 voltas, TrainingMap e CompetitionDayMap1.
+- **T3:** ao vivo, 5 voltas, TrainingMap e CompetitionMap1.
 - **T4:** o Arthur roda tudo sem perguntar nada.
 
 Comandos e critérios completos: [`docs/TESTES.md`](TESTES.md).
@@ -483,7 +483,7 @@ O controle:
 
 ### FSDS
 
-Formula Student Driverless Simulator, o simulador em que tudo roda hoje. Fornece LiDAR, câmera, GT e o [referee](#referee). As pistas são `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`.
+Formula Student Driverless Simulator, o simulador em que tudo roda hoje. Fornece LiDAR, câmera, GT e o [referee](#referee). As pistas são `TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3` e `CustomMap`. No `docs/BASELINE.md` e nos `docs/registros/`, o `CompetitionMap1` aparece com o nome antigo "CompetitionDayMap1".
 
 - Onde: no [`mapping_engine`](#mapping_engine); a ponte com o ROS é `src/simulacao/main.py`.
 

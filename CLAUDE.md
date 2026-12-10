@@ -19,7 +19,7 @@ Mapeamento da Unicamp E-Racing Driverless: Cartographer 2D, mapa de cones e miss
 - Não alterar nada sem pedido. `git push`, `sudo` e instalação ficam com o Gabriel.
 - Se o código contradisser a skill ou um documento, o código vence: confira e avise da divergência.
 - Toda mudança de comportamento precisa de validação (run no FSDS, replay ou os dois). Diga como validar, não só o que mudar.
-- Mudança no `.lua` passa pelo `tests/offline/`. Mudança no EXPLORE se valida nas duas pistas (TrainingMap e CompetitionDayMap1).
+- Mudança no `.lua` passa pelo `tests/offline/`. Mudança no EXPLORE se valida nas duas pistas (TrainingMap e CompetitionMap1).
 - Ruído entre replays iguais: ±0,5 m. Compare pelo erro lateral.
 
 ## Regras técnicas (da skill `ros2-mapeamento`)

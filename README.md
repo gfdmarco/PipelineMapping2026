@@ -33,12 +33,12 @@ O run `20261107_145701` teve 115 cones derrubados no total, contando a volta 18.
 |---|---|---|---|---|---|---|---|---|
 | `20261107_145701` | TrainingMap | sem localização pura | 17 (+ volta 18) | 196 de 196 | 0 | 2 | 0,083 m | 115 no run |
 | `20261207_224554` | TrainingMap | `--localizacao` | 17 | 196 de 196 | 10 | 1 | 0,361 m | 18 |
-| `20261208_141655` | CompetitionDayMap1 | `--localizacao`, memória de cones | 5 | 174 de 174 | 0 | – | 0,083 m | 8 |
+| `20261208_141655` | CompetitionMap1 | `--localizacao`, memória de cones | 5 | 174 de 174 | 0 | – | 0,083 m | 8 |
 | `20261208_142237` | TrainingMap | `--localizacao`, memória de cones | 6 | 196 confirmados | 0 | – | 0,108 m | 4 |
 
 Os duplicados do `20261207_224554` foram corrigidos em 08/12 (commit `5812828`, reproject forçado nas voltas 1 a 3 e depois do congelamento). Os 6 runs de 08/12 com a correção tiveram 0 duplicados.
 
-Para comparar: no run `20261208_133029` (CompetitionDayMap1, 2 voltas, sem a memória de cones), o mapa ficou com 118 de 174 cones e RMSE de 0,362 m, e 27 cones foram derrubados.
+Para comparar: no run `20261208_133029` (CompetitionMap1, 2 voltas, sem a memória de cones), o mapa ficou com 118 de 174 cones e RMSE de 0,362 m, e 27 cones foram derrubados.
 
 ## Fluxo
 
@@ -137,7 +137,7 @@ Sem ele, o `rodar_simulacao.sh` para logo no início com `ERRO: .../fsds_python/
 2. Faça commits pequenos, com mensagens que digam o que mudou.
 3. Abra um PR. Ele entra na `main` depois da revisão. Nada vai direto para a `main`.
 
-Toda mudança de comportamento precisa de validação: um run no FSDS, um replay ou os dois. Diga no PR qual foi e quais números mudaram. Mudanças no `.lua` passam antes pelo `tests/offline/`. Mudanças no EXPLORE se validam nas duas pistas (TrainingMap e CompetitionDayMap1). As convenções de eixos, TFs e tópicos estão em [`docs/INTERFACES.md`](docs/INTERFACES.md) e em [`CLAUDE.md`](CLAUDE.md).
+Toda mudança de comportamento precisa de validação: um run no FSDS, um replay ou os dois. Diga no PR qual foi e quais números mudaram. Mudanças no `.lua` passam antes pelo `tests/offline/`. Mudanças no EXPLORE se validam nas duas pistas (TrainingMap e CompetitionMap1). As convenções de eixos, TFs e tópicos estão em [`docs/INTERFACES.md`](docs/INTERFACES.md) e em [`CLAUDE.md`](CLAUDE.md).
 
 ## Créditos
 
