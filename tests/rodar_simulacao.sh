@@ -270,15 +270,19 @@ if [ $RUN_VIEWER = 1 ]; then echo "=== map_viewer: feche a janela para encerrar 
 else echo "=== rodando sem viewer: Ctrl+C para encerrar ==="; fi
 # set -m: o launch nasce num grupo de processos proprio (pgid = LAUNCH_PID), fora do
 # grupo em primeiro plano do terminal: o Ctrl+C so chega a este script, que encerra
-# na ordem certa (cleanup). E sem set -m, um job em segundo plano de um script nasce
-# IGNORANDO o SIGINT, e o ros2 launch respeita isso: o kill -INT do cleanup nao o
-# encerraria (visto no lote de 10/12). Nao use setsid aqui: com set -m o job ja e
-# lider de grupo, o setsid faz fork e o $! deixa de ser o launch.
+# na ordem certa (cleanup). Nao use setsid aqui: com set -m o job ja e lider de
+# grupo, o setsid faz fork e o $! deixa de ser o launch.
+# env --default-signal=INT: um job em segundo plano de um script nasce IGNORANDO o
+# SIGINT, e quando este script e ele mesmo um job em segundo plano (rodar_lote.sh) o
+# SIGINT ja chega ignorado e o bash nao consegue restaura-lo. O ros2 launch respeita
+# o SIG_IGN herdado: o kill -INT do cleanup nao o encerraria e os nos acabariam no
+# KILL (visto no lote de 10/12). O env restaura o padrao no exec (coreutils >= 8.31;
+# este script so roda no PC).
 # Os logs do launch e dos nos vao para <run>/ros_log/; o PID fica em LAUNCH_PID para
 # o caminho forcado do rodar_lote.sh.
 export ROS_LOG_DIR="$MAPPING_RUN_DIR/ros_log"
 set -m
-ros2 launch mapping_simulacao sim.launch.py \
+env --default-signal=INT ros2 launch mapping_simulacao sim.launch.py \
     mapping_root:="$M" run_dir:="$MAPPING_RUN_DIR" mapa:="$MAPA" params:="$PARAMS" \
     ins_error:="$INS_ERROR" carro:=$(tf $RUN_CAR) viewer:=$(tf $RUN_VIEWER) \
     gravar_bag:=$(tf $RUN_BAG) < /dev/null &
