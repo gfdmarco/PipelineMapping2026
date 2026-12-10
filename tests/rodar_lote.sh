@@ -4,7 +4,8 @@
 #
 # Para cada mapa: fecha o FSDS que estiver aberto, abre o FSDS direto no mapa
 # (sem menu; caminhos dos assets em caminho_mapa), espera a pista carregar, sobe o tests/rodar_simulacao.sh --no-viewer
-# --mapa <mapa> e encerra o run (como fechar o viewer) quando o referee contar N voltas.
+# --mapa <mapa> (que chama o ros2 launch mapping_simulacao sim.launch.py) e encerra o run
+# (como fechar o viewer) quando o referee contar N voltas.
 #
 # Uso:
 #   ./rodar_lote.sh                        -> 7 mapas, 10 voltas (com a troca para
@@ -147,8 +148,11 @@ parar_run() {   # SIGTERM so no rodar_simulacao.sh: o trap dele (EXIT INT TERM) 
     if kill -0 "$RUN_PID" 2>/dev/null; then
       echo "(run nao encerrou em 90 s, forcando)"
       kill -KILL -- -"$RUN_PID" 2>/dev/null
-      # o rosbag fica num grupo proprio (set -m no rodar_simulacao.sh) e nao esta
-      # nos PATTERNS dele: sem isto ficaria gravando ate o fim do lote
+      # o ros2 launch (e todos os nos, o rosbag inclusive) fica em outra sessao
+      # (setsid no rodar_simulacao.sh), fora do grupo acima: o PID dele esta no run
+      local lp; lp=$(cat "$RUN_DIR/LAUNCH_PID" 2>/dev/null)
+      [[ "$lp" =~ ^[0-9]+$ ]] && kill -KILL -- -"$lp" 2>/dev/null
+      # reserva: sem isto um rosbag sobrando ficaria gravando ate o fim do lote
       [ -n "$RUN_DIR" ] && pkill -INT -f "ros2 bag record -o $RUN_DIR/bag" 2>/dev/null
     fi
   fi
