@@ -1,36 +1,75 @@
 # Glossário do Mapeamento
 
-Termos e siglas do `mapping_cartographer` para quem chega agora. Cada entrada diz o que é, para que serve e onde está no código. Os números são os valores da `main` em 10/12/2026. Se o código mudar, o código vence: confira e corrija aqui.
+Termos e siglas do `mapping_cartographer` para quem chega agora. Cada entrada diz o que é, para que serve e onde está no código. Os números são os valores da `main` em 10/12/2026, já com a Fase 6, item 1 (localização pura como padrão). Se o código mudar, o código vence: confira e corrija aqui.
 
-Se um termo não estiver aqui ou a explicação não bater com o código, avise. O que não deu para confirmar no repositório está em [A confirmar com o Gabriel](#a-confirmar-com-o-gabriel).
+Se um termo não estiver aqui ou a explicação não bater com o código, avise. As definições e os critérios dos testes T0 a T4 estão em [`TESTES.md`](TESTES.md).
 
 ## Índice
 
-- [Roadmap](#roadmap): [Etapas](#etapas-do-roadmap), [Fases da migração](#fases-da-migração-etapa-6), [Fases A e B](#fase-a-e-fase-b-a10-v1), [A1](#a1), [A10](#a10), [T0 a T4](#t0-t1-t2-t3-e-t4), [PR 1A a 1D e passos 1.x](#pr-1a-a-1d-e-passos-1x-etapa-4)
+- [Roadmap](#roadmap): [atividades A0 a A11](#atividades-a0-a-a11-roadmap-v1), [Etapas](#etapas-do-roadmap-roadmap-v2), [Fases da Etapa 4](#fases-da-etapa-4), [R0 a R3 e B1 a B4](#r0-a-r3-e-b1-a-b4), [Fases da migração](#fases-da-migração-etapa-6), [Fases A e B](#fase-a-e-fase-b-a10-v1), [A1](#a1), [A10](#a10), [T0 a T4](#t0-t1-t2-t3-e-t4), [PR 1A a 1D e passos 1.x](#pr-1a-a-1d-e-passos-1x-etapa-4)
 - [SLAM e localização](#slam-e-localização): [Cartographer](#cartographer), [frames map, odom e base_link](#frames-map-odom-e-base_link), [TF map->odom](#tf-map-odom), [pm, po e gt](#pm-po-e-gt), [loop closure](#loop-closure), [localização pura](#localização-pura), [A10 v1 e v2](#a10-v1-e-a10-v2), [modo a e modo b](#modo-a-e-modo-b), [trajetória 0 e trajetória 1](#trajetória-0-e-trajetória-1), [troca_v2 e porta](#troca_v2-e-porta), [janela de 2,5 m](#janela-de-25-m), [min_score](#min_score), [os três .lua](#os-três-lua), [cloud_leveler](#cloud_leveler), [ground_filter](#ground_filter), [odom2d](#odom2d), [INS e sbg_mock](#ins-e-sbg_mock), [fila do SLAM global](#fila-do-slam-global)
 - [Mapa de cones](#mapa-de-cones): [contrato dos cones](#contrato-dos-cones), [cones confirmados e tentativos](#cones-confirmados-e-tentativos), [cor geométrica](#cor-geométrica), [congelamento do mapa](#congelamento-do-mapa-freeze_after_laps), [reproject](#reproject), [detecções](#detecções), [memória de cones](#memória-de-cones-local_memory_s), [duplicados e fantasmas](#duplicados-e-fantasmas)
 - [Planejamento e controle](#planejamento-e-controle): [Mission](#mission), [EXPLORE e TRACK](#explore-e-track), [rota local](#rota-local), [trajetória global](#trajetória-global-rota-global), [track_fallback](#track_fallback), [TRACK_MAX_XTRACK](#track_max_xtrack), [xtrack](#xtrack), [aggr](#aggr-e-aggressiveness_per_lap), [v_cap](#v_cap), [min_speed e max_speed](#min_speed-e-max_speed), [max_lat_acc, max_lon_acc e max_lon_dec](#max_lat_acc-max_lon_acc-e-max_lon_dec), [folga](#folga-e-obs_folga_min), [PlannerParams](#plannerparams-e-planner_simyaml), [detector de volta](#detector-de-volta), [portão laranja](#portão-laranja-e-linha-de-chegada), [watchdog](#watchdog), [pure pursuit e PID](#pure-pursuit-e-pid)
 - [Testes e análise](#testes-e-análise): [FSDS](#fsds), [referee](#referee), [doo](#doo-cones-derrubados), [mapping_engine](#mapping_engine), [run](#run), [bag](#bag), [replay](#replay), [sim2d](#sim2d), [offline](#offline-testsoffline), [lote](#lote-rodar_lotesh), [resumo.tsv](#resumotsv), [voltas.csv](#voltascsv), [codigo_alterado](#codigo_alterado), [err_map](#err_map-err_map_alinhado-e-ate_alinhado), [erro lateral](#erro-lateral-e-longitudinal), [RMSE do mapa](#rmse-do-mapa), [ruído entre replays](#ruído-entre-replays), [baseline](#baseline), [Fase B da v1 como referência](#fase-b-da-v1-como-referência)
 - [Logs e eventos](#logs-e-eventos): [arquivos .jsonl](#arquivos-jsonl-e-telemetria), [run_start e run_end](#run_start-e-run_end), [frame e ctl](#frame-e-ctl), [lap_closed](#lap_closed), [lap_check e lap_check_pose](#lap_check-e-lap_check_pose), [mode_switch](#mode_switch), [traj_build e motivos](#traj_build-e-seus-motivos-reason), [traj_build_fail](#traj_build_fail), [map_frozen, map_reprojected e map_snapshot](#map_frozen-map_reprojected-e-map_snapshot), [lap_summary](#lap_summary), [slam_status, loop_closure e map_odom_jump](#slam_status-loop_closure-e-map_odom_jump), [cones_contrato](#cones_contrato), [sentinelas da troca](#sentinelas-da-troca-v2_)
-- [A confirmar com o Gabriel](#a-confirmar-com-o-gabriel)
 
 ---
 
 ## Roadmap
 
-### Etapas do roadmap
+### Atividades A0 a A11 (roadmap v1)
 
-O trabalho do Mapeamento é dividido em etapas numeradas. No repositório aparecem:
+O roadmap v1 (17/11) lista as **atividades** A0 a A11. Os números são **identificadores, não ordem**.
 
-| Etapa | O que é (pelo que está escrito no repo) | Onde aparece |
+| Atividade | O que é |
+|---|---|
+| A0 | Git e baseline |
+| A1 | [Replay](#a1) |
+| A2 | Grade × cones |
+| A3 | Contrato com a Percepção (ver [contrato dos cones](#contrato-dos-cones)) |
+| A4 e A6 | Percepção real no FSDS |
+| A5 | Landmarks |
+| A7 | `mapping_ws` |
+| A8 | Bags reais |
+| A9 | EKF |
+| A10 | [Localização pura depois da volta 3](#a10): v1 em duas fases no replay, v2 com troca automática numa execução só |
+| A11 | Margem da trajetória |
+
+### Etapas do roadmap (roadmap v2)
+
+O roadmap v2 (22/11) organiza o trabalho em **etapas, que estão em ordem**:
+
+| Etapa | O que é | Onde aparece |
 |---|---|---|
-| 0, 1 e 2 | Não descritas no repositório | [A confirmar](#a-confirmar-com-o-gabriel) |
-| 3 | Segundo bag (`20261122_100543`) e repetição da [A10 v1](#a10-v1-e-a10-v2) nele, 22/11. Fala também numa "3B (v2 no pipeline)" | `docs/BASELINE.md`, seção "Etapa 3" |
-| 4 | Trajetória e baseline do planejador. O BASELINE conclui que a causa dos cones derrubados é a trajetória e a deixa para a Etapa 4. No código, aparecem os passos 1.0 a 1.14 (`PlannerParams`, YAML do planejador, `lap_summary`, `tabela_voltas.py`) e a "Fase 2 (baseline)", do `rodar_lote.sh`. Começa depois dos testes da migração | `docs/BASELINE.md`, cabeçalhos de `tests/rodar_lote.sh`, `tests/analysis/tabela_voltas.py`, `tests/unitarios/test_planner_*.py` |
+| 0 | A0: git e baseline | `docs/BASELINE.md` (tag `baseline-2026-11`) |
+| 1 | A1: replay validado | `docs/BASELINE.md`, seção "Replay (A1)" |
+| 2 | A10 v1 no primeiro bag (`20261107_145701`) | `docs/BASELINE.md`, seção "A10 v1" |
+| 3 | A10 v1 no segundo bag (`20261122_100543`) | `docs/BASELINE.md`, seção "Etapa 3" |
+| 3B | A10 v2: a localização pura unida ao pipeline | `docs/BASELINE.md`, seções "A10 v2"; `src/slam/localizacao/` |
+| 4 | Trajetória e planejador, em 8 [fases](#fases-da-etapa-4). O BASELINE conclui que a causa dos cones derrubados é a trajetória e a deixa para a Etapa 4. Começa depois dos testes da migração | cabeçalhos de `tests/rodar_lote.sh` e `tests/analysis/tabela_voltas.py`; `tests/unitarios/test_planner_*.py` |
 | 5 | Contrato de cones Percepção → Mapeamento (`PoseArray` com carimbo), aplicado no CarNode pelo PR #3 | `docs/INTERFACES.md`, `tests/unitarios/test_contrato_offline.py` |
 | 6 | Migração do `Mapping2026` para `mapping_cartographer` + `mapping_engine`, de 08/12 | `PLANO_MIGRACAO.md` (local, fora do git) e as notas no topo do `docs/BASELINE.md` e dos `docs/registros/` |
 
-Cuidado: "Fase" tem três sentidos no projeto. Há as [fases da migração](#fases-da-migração-etapa-6), as [Fases A e B da A10 v1](#fase-a-e-fase-b-a10-v1) e as fases da Etapa 4 (por exemplo, a "Fase 2 (baseline)").
+Cuidado: "Fase" tem três sentidos no projeto. Há as [fases da Etapa 4](#fases-da-etapa-4), as [fases da migração](#fases-da-migração-etapa-6) e as [Fases A e B da A10 v1](#fase-a-e-fase-b-a10-v1).
+
+### Fases da Etapa 4
+
+A Etapa 4 tem 8 fases, numeradas de 0 a 7:
+
+- **Fases 0 e 1:** concluídas.
+- **Fase 2:** baseline, em 10/12. São os lotes do [`rodar_lote.sh`](#lote-rodar_lotesh), que medem o planejador antes de mexer nele.
+- **Fases 3 a 7:** ficam para 2027.
+
+Os commits da Etapa 4 numeram os passos como 1.0 a 1.14 (ver [PR 1A a 1D](#pr-1a-a-1d-e-passos-1x-etapa-4)).
+
+### R0 a R3 e B1 a B4
+
+Itens do roadmap para a trajetória:
+
+- **R0:** curvatura mínima com a TPH.
+- **R1:** random forest como modelo substituto. Prevê os cones derrubados e o tempo por volta a partir dos parâmetros do planejador e da pista.
+- **R2 e R3:** aprendizado por reforço (RL), para 2027.
+- **B1 a B4:** bifurcações condicionais do roadmap.
 
 ### Fases da migração (Etapa 6)
 
@@ -43,41 +82,39 @@ As fases do `PLANO_MIGRACAO.md`, que é um arquivo local da raiz e fica fora do 
 | 2 | Caminhos dinâmicos: nada de caminho fixo; a raiz sai de `.mapping_root` ou `MAPPING_ROOT` |
 | 3 | `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) |
 | 4 | Documentação |
-| 5 | Testes [T0 a T4](#t0-t1-t2-t3-e-t4) |
-| 6 | Launch files e pacotes, um PR por item. Item 1: remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`). Item 2: transformar `slam` e `simulacao` em pacotes e unificar `telemetry.py`/`ground_filter.py`. Item 3: `sim.launch.py` e `replay.launch.py`. Item 4: constantes para YAML. Limite: 19/12 |
+| 5 | Testes [T0 a T4](TESTES.md) |
+| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2: transformar `slam` e `simulacao` em pacotes e unificar `telemetry.py`/`ground_filter.py`. Item 3: `sim.launch.py` e `replay.launch.py`. Item 4: constantes para YAML. Limite: 19/12 |
 
 ### Fase A e Fase B (A10 v1)
 
 As duas execuções separadas da [A10 v1](#a10-v1-e-a10-v2). A **Fase A** mapeia e pausa o bag no fim da volta 3, que é detectado pelo GT. A **Fase B** recomeça o bag com `--start-offset` e o Cartographer em localização pura. Os runs ficam em `runs/fase_a_*` e `runs/fase_b_*`. O `fase_b_20261107_145701_20261122_014626` é a referência do `compare_v2.py`.
 
 - Onde: `docs/registros/localizacao_v1.md`, `src/slam/localizacao/fase_b_start.py`.
-- Atenção: no BASELINE, "T3 = 231,5 s" na Fase A é o **instante do fim da volta 3**, não o teste [T3](#t0-t1-t2-t3-e-t4).
+- Atenção: no BASELINE, "T3 = 231,5 s" na Fase A é o **instante do fim da volta 3**, não o teste [T3](TESTES.md#t3-ao-vivo-5-voltas-cada).
 
 ### A1
 
-O nome do item "Replay" no BASELINE (21/11). Mostrou que a degradação das voltas finais se repete no replay e que a falta de CPU não é a causa principal: a fila máxima foi 7 no replay, contra 2660 ao vivo. Origem da numeração: [a confirmar](#a-confirmar-com-o-gabriel).
+A [atividade](#atividades-a0-a-a11-roadmap-v1) de replay, que virou a Etapa 1 ("replay validado", 21/11). Mostrou que a degradação das voltas finais se repete no replay e que a falta de CPU não é a causa principal: a fila máxima foi 7 no replay, contra 2660 ao vivo.
 
 - Onde: `docs/BASELINE.md`, seção "Replay (A1), 21/11".
 
 ### A10
 
-O item do roadmap "localização pura depois da volta 3": mapear nas voltas 1 a 3 e depois só localizar no mapa pronto. Ele teve duas versões, a [v1 e a v2](#a10-v1-e-a10-v2).
+A [atividade](#atividades-a0-a-a11-roadmap-v1) "localização pura depois da volta 3": mapear nas voltas 1 a 3 e depois só localizar no mapa pronto. Ele teve duas versões, a [v1 e a v2](#a10-v1-e-a10-v2): a v1 ocupou as Etapas 2 e 3, e a v2, a Etapa 3B.
 
 - Onde: `docs/BASELINE.md` (seções "A10 v1" e "A10 v2"), `src/slam/localizacao/`.
 
 ### T0, T1, T2, T3 e T4
 
-Os testes da Fase 5 da migração, que o plano também pede em cada item da Fase 6:
+Os testes de validação criados para a migração (Etapa 6, Fase 5). O plano também os pede em cada item da Fase 6:
 
-| Teste | O que é | Passa se |
-|---|---|---|
-| T0 | Renomear as pastas antigas (`~/Mapping2026`, FSDS antigo, `~/16_01`) durante todos os testes | Nada quebra com "arquivo não encontrado" |
-| T1 | Sem simulador: `test/test_conventions.py` e os testes de `tests/unitarios/` | 9 passed no `test_conventions` |
-| T2 | Replay: `rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua` no bag `20261107_145701`, comparado com `compare_v2.py` e `compare_runs.py` | Nenhuma volta de 4 a 17 piora mais de 0,5 m na mediana do [err_map](#err_map-err_map_alinhado-e-ate_alinhado). Se uma falhar, repete uma vez |
-| T3 | Ao vivo, 5 voltas, TrainingMap e CompetitionDayMap1 | Entra em TRACK; mapa com 0 duplicados e RMSE ≤ 0,17 m; ≤ 14 cones derrubados; sem `V2_ERROR`/`V2_ABORTADA`; bag abre; nenhum processo sobrando |
-| T4 | O Arthur clona, instala e roda uma simulação e um replay sem perguntar nada | Cada pergunta vira uma linha no README |
+- **T0:** pastas antigas desligadas.
+- **T1:** testes sem simulador.
+- **T2:** replay. Passa se nenhuma volta de 4 a 17 piorar mais de 0,5 m na mediana do [err_map](#err_map-err_map_alinhado-e-ate_alinhado).
+- **T3:** ao vivo, 5 voltas, TrainingMap e CompetitionDayMap1.
+- **T4:** o Arthur roda tudo sem perguntar nada.
 
-- Onde: `PLANO_MIGRACAO.md`, seção "Fase 5: testes".
+Comandos e critérios completos: [`docs/TESTES.md`](TESTES.md).
 
 ### PR 1A a 1D e passos 1.x (Etapa 4)
 
@@ -147,7 +184,7 @@ Duas coisas com o mesmo nome:
 O modo do Cartographer em que ele para de criar submapas novos e só se localiza no mapa já feito. Resolve a degradação das voltas finais: no run de 17 voltas, o erro das voltas 13 a 17 caiu de 18–25 m para 0,38–0,66 m. Ver [A10](#a10).
 
 - Onde: `src/slam/config/fsds_cartographer_localization.lua` (`pure_localization_trimmer`), `src/slam/localizacao/troca_v2.py`.
-- Na `main` de 10/12, liga com `tests/rodar_simulacao.sh --localizacao`. A coluna `localizacao` do [voltas.csv](#voltascsv) diz se cada volta foi feita na maior parte em localização pura.
+- Desde a Fase 6, item 1 (10/12), é o **padrão** do `tests/rodar_simulacao.sh`: todo run troca sozinho depois da volta 3. A antiga opção `--localizacao` agora dá erro, e o `rodar_lote.sh` não tem mais `--sem-localizacao`. Se a troca abortar antes do finish, o run avisa e segue mapeando. A coluna `localizacao` do [voltas.csv](#voltascsv) diz se cada volta foi feita na maior parte em localização pura.
 
 ### A10 v1 e A10 v2
 
@@ -178,7 +215,7 @@ No Cartographer, a **trajetória 0** é a do mapeamento (voltas 1 a 3) e a **tra
 O `troca_v2.py` faz a troca automática da A10 v2. Ele funciona como uma **porta**: repassa as nuvens e a odometria de `/mapping/*` para `/v2/*`, que é o que o Cartographer lê, e segura os dados durante a troca para entregá-los em ordem depois.
 
 - **Quando troca:** depois do 3º cruzamento da largada, medido pela TF `map->base_link` (afastou-se mais de 50 m e voltou a menos de 5 m, três vezes), e só numa **reta**: taxa de giro abaixo de 8 °/s mantida por 0,5 s. Se não achar reta em 40 m, troca assim mesmo.
-- **Ao vivo:** sobe com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`).
+- **Ao vivo:** sobe em todo `rodar_simulacao.sh` com `modo:=b ao_vivo:=true troca_max_s:=1.0 esperar_voltas_carnode:=3` (0 com `--no-car`).
 - Se a troca abortar antes do finish, o run segue mapeando ([sentinela](#sentinelas-da-troca-v2_) `V2_ABORTADA`).
 
 - Onde: `src/slam/localizacao/troca_v2.py`, `tests/rodar_simulacao.sh`, `tests/rodar_replay_localizacao.sh`.
@@ -199,11 +236,11 @@ A nota mínima para o Cartographer aceitar um loop closure. Valor: **0,80**. Jun
 
 Ficam em `src/slam/config/`:
 
-- `fsds_cartographer.lua`: mapeamento. Usado sem `--localizacao` e no `rodar_replay.sh`.
-- `fsds_cartographer_janela25.lua`: cópia do anterior com a [janela de 2,5 m](#janela-de-25-m). Mapeamento com `--localizacao`.
+- `fsds_cartographer.lua`: o lua de mapeamento original. Hoje só o `rodar_replay.sh` e o `rodar_replay_localizacao.sh` sem `--lua` o usam. Desde a Fase 6 ele não sobe mais nos runs ao vivo.
+- `fsds_cartographer_janela25.lua`: cópia do anterior com a [janela de 2,5 m](#janela-de-25-m). É o lua de mapeamento de **todo run ao vivo** (voltas 1 a 3, antes da troca) e o do T2.
 - `fsds_cartographer_localization.lua`: cópia completa com `pure_localization_trimmer` e `publish_tracked_pose`. É o lua da localização pura.
 
-Valores comuns: `min_z` = 0,05 m, `max_z` = 0,6 m (a faixa de altura que entra no scan) e `optimize_every_n_nodes` = 40. Mudança num `.lua` passa pelo `tests/offline/` (regra do `CLAUDE.md`).
+O `rodar_simulacao.sh` copia os dois que valem (janela25 e localization) para a pasta do run. Valores comuns: `min_z` = 0,05 m, `max_z` = 0,6 m (a faixa de altura que entra no scan) e `optimize_every_n_nodes` = 40. Mudança num `.lua` passa pelo `tests/offline/` (regra do `CLAUDE.md`).
 
 ### cloud_leveler
 
@@ -231,7 +268,7 @@ A **INS** é o sensor inercial com GPS do carro, um SBG Ellipse2-D. Ela publica 
 
 ### Fila do SLAM global
 
-O número de itens esperando processamento no pose graph do Cartographer. Quando cresce sem parar, o SLAM global ficou para trás: chegou a 2660 no run `20261107_145701` sem localização pura, e ficou em até 2 com a A10 v2. É usado como critério no BASELINE e no README. De onde sai o número: [a confirmar](#a-confirmar-com-o-gabriel).
+O número de itens esperando processamento no pose graph do Cartographer: o `N` da linha `Remaining work items in queue: N` do `cartographer.log` (`pose_graph_2d.cc`). Quando cresce sem parar, o SLAM global ficou para trás: chegou a 2660 no run `20261107_145701` sem localização pura, e ficou em até 2 com a A10 v2. É usado como critério no BASELINE e no README.
 
 ---
 
@@ -458,7 +495,7 @@ O juiz do FSDS: conta voltas, tempos e cones derrubados. A ponte lê o referee e
 
 ### doo (cones derrubados)
 
-O contador de **cones derrubados** do referee do FSDS (`doo_counter`). Aparece como `doo` (acumulado), `doo_lap` (na volta), `doo_total` e `doo_apos_ultima_volta` (derrubados depois da última volta completa, normalmente na frenagem). Como o referee só dá o acumulado, quando duas voltas fecham na mesma leitura os cones vão para a primeira e a linha sai com `ambiguo=True`. A sigla por extenso não aparece no repositório: [a confirmar](#a-confirmar-com-o-gabriel).
+**Down Or Out**, termo da Formula Student: cone derrubado ou fora da posição. É o contador do referee do FSDS (`doo_counter`). Aparece como `doo` (acumulado), `doo_lap` (na volta), `doo_total` e `doo_apos_ultima_volta` (derrubados depois da última volta completa, normalmente na frenagem). Como o referee só dá o acumulado, quando duas voltas fecham na mesma leitura os cones vão para a primeira e a linha sai com `ambiguo=True`.
 
 - Onde: `src/simulacao/lap_summary.py`, `src/simulacao/main.py`; coluna `cones_volta` do [voltas.csv](#voltascsv).
 
@@ -567,7 +604,7 @@ A variação entre dois replays iguais: **±0,5 m** na mediana do `err_map`. É 
 
 1. A tag `baseline-2026-11` e o `docs/BASELINE.md`, com os números e os runs de referência do projeto.
 2. O run `20261107_145701`, sem localização pura, chamado de "baseline" nas comparações da A10.
-3. Na Etapa 4, a "Fase 2 (baseline)": os lotes que medem o planejador antes de mexer nele.
+3. A [Fase 2 da Etapa 4](#fases-da-etapa-4) (10/12): os lotes que medem o planejador antes de mexer nele.
 
 ### Fase B da v1 como referência
 
@@ -694,16 +731,3 @@ São arquivos vazios ou com uma mensagem, na pasta do run, que o `troca_v2.py` e
 Os eventos detalhados ficam em `eventos_v2.jsonl`.
 
 - Onde: `src/slam/localizacao/troca_v2.py`; `vigia_a10` no `tests/rodar_simulacao.sh`.
-
----
-
-## A confirmar com o Gabriel
-
-Termos que aparecem no projeto ou no pedido do glossário, mas cujo significado não está escrito no repositório:
-
-- **Etapas 0, 1 e 2 do roadmap:** nome e escopo. A tabela de [Etapas](#etapas-do-roadmap) só descreve 3 a 6, e mesmo elas pelo que aparece nos docs e commits; falta a definição oficial de cada uma.
-- **R0 e R1:** não aparecem em nenhum arquivo nem commit (o `R0` do `sim2d.py` é o raio da pista aleatória, outra coisa).
-- **Numeração "A" (A1, A10) e "3B":** de onde vem e se existem A2 a A9.
-- **Fases da Etapa 4:** os commits citam os passos 1.0 a 1.14 e o `rodar_lote.sh` diz "Fase 2 (baseline)". Falta a lista das fases e se a Fase 1 corresponde aos PRs 1A a 1D.
-- **doo por extenso:** o repositório só diz que é o contador de cones derrubados do referee.
-- **Fila do SLAM global:** de onde sai o número (2660, 10328, 2...). O mais provável é a linha `Remaining work items in queue: N` do `pose_graph_2d.cc` no `cartographer.log`, mas nenhum documento ou script diz isso.
