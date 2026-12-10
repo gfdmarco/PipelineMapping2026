@@ -250,7 +250,12 @@ cleanup() {
   [ $RUN_BAG = 1 ] && echo "Rosbag em $MAPPING_RUN_DIR/bag"
   echo "Analise: python3 $SCRIPT_DIR/analysis/analyze_runs.py $MAPPING_RUN_DIR"
 }
-trap cleanup EXIT INT TERM
+# INT/TERM: cleanup e SAIR. So "cleanup" fazia o script seguir de onde estava: um
+# sinal na espera da INS (comando em primeiro plano) rodava o cleanup e depois subia
+# o resto do pipeline, inclusive um rosbag num grupo proprio que ninguem fechava
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 echo "=== TF base_link -> lidar_link (Lidar1 do settings.json: x=0.45 z=0.55) ==="
 ros2 run tf2_ros static_transform_publisher \

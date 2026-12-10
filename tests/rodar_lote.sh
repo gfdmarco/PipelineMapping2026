@@ -45,7 +45,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --voltas) valor "$1" "$2"; VOLTAS="$2"; shift;;
     --mapas) valor "$1" "$2"; MAPAS="$2"; shift;;
-    --params) valor "$1" "$2"; PARAMS="$(realpath "$2")"; shift;;
+    --params) valor "$1" "$2"
+      [ -f "$2" ] || { echo "ERRO: --params: $2 nao encontrado"; exit 1; }
+      PARAMS="$(realpath "$2")"; shift;;
     --timeout-volta) valor "$1" "$2"; TIMEOUT_VOLTA="$2"; shift;;
     --sem-localizacao) LOC=0;;
     --no-bag) BAG=0;;
@@ -59,10 +61,18 @@ done
 [[ "$TIMEOUT_VOLTA" =~ ^[1-9][0-9]*$ ]] || { echo "ERRO: --timeout-volta precisa ser inteiro >= 1"; exit 1; }
 if [ -n "$CUSTOM_MAP_PATH" ]; then
   [ -f "$CUSTOM_MAP_PATH" ] || { echo "ERRO: CUSTOM_MAP_PATH=$CUSTOM_MAP_PATH nao existe"; exit 1; }
+  # absoluto: o FSDS roda de dentro de $FSDS_DIR, onde um caminho relativo nao acha o csv
+  CUSTOM_MAP_PATH="$(realpath "$CUSTOM_MAP_PATH")"
   [[ " $MAPAS " == *" CustomMap "* ]] || MAPAS="$MAPAS CustomMap"
 elif [[ " $MAPAS " == *" CustomMap "* ]]; then
   echo "ERRO: CustomMap precisa de CUSTOM_MAP_PATH=<caminho absoluto do csv>"; exit 1
 fi
+# nome errado falharia so depois de abrir o FSDS (180 s esperando uma pista que nao vem).
+# Mesma lista do MAPAS_VALIDOS do rodar_simulacao.sh
+MAPAS_VALIDOS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapTestday3 CompetitionMap1 CompetitionMap2 CompetitionMap3 CustomMap"
+for m in $MAPAS; do
+  [[ " $MAPAS_VALIDOS " == *" $m "* ]] || { echo "ERRO: mapa '$m' invalido. Validos: $MAPAS_VALIDOS"; exit 1; }
+done
 [ -x "$FSDS_DIR/FSDS.sh" ] || { echo "ERRO: $FSDS_DIR/FSDS.sh nao encontrado (rode o instalar.sh do mapping_engine)"; exit 1; }
 
 # um lote inteiro com codigo_alterado=true nao serve de baseline: checa ANTES
@@ -133,10 +143,24 @@ parar_run() {   # SIGTERM so no rodar_simulacao.sh: o trap dele (EXIT INT TERM) 
   [ -n "$RUN_PID" ] || return
   if kill -0 "$RUN_PID" 2>/dev/null; then
     kill -TERM "$RUN_PID"
-    for _ in $(seq 1 120); do kill -0 "$RUN_PID" 2>/dev/null || break; sleep 0.5; done
-    kill -0 "$RUN_PID" 2>/dev/null && { echo "(run nao encerrou em 60 s, forcando)"; kill -KILL -- -"$RUN_PID" 2>/dev/null; }
+    # 90 s: um TERM durante a espera da INS (ate 60 s em primeiro plano) so e
+    # atendido quando ela termina, e o cleanup ainda leva uns 20 s
+    for _ in $(seq 1 180); do kill -0 "$RUN_PID" 2>/dev/null || break; sleep 0.5; done
+    if kill -0 "$RUN_PID" 2>/dev/null; then
+      echo "(run nao encerrou em 90 s, forcando)"
+      kill -KILL -- -"$RUN_PID" 2>/dev/null
+      # o rosbag fica num grupo proprio (set -m no rodar_simulacao.sh) e nao esta
+      # nos PATTERNS dele: sem isto ficaria gravando ate o fim do lote
+      [ -n "$RUN_DIR" ] && pkill -INT -f "ros2 bag record -o $RUN_DIR/bag" 2>/dev/null
+    fi
   fi
   RUN_PID=""
+}
+
+MAPA_ATUAL=""   # mapa em andamento, ainda sem linha no resumo.tsv
+linha_resumo() {   # $1 run, $2 voltas, $3 status
+  printf "%s\t%s\t%s\t%s\t%s\n" "$MAPA_ATUAL" "$1" "$2" "$3" $(( $(date +%s) - T0 )) >> "$LOTE/resumo.tsv"
+  MAPA_ATUAL=""
 }
 
 voltas_do_run() { local n; n=$(grep -c '"lap_summary"' "$1/fsdsBridge.jsonl" 2>/dev/null); echo "${n:-0}"; }
@@ -150,7 +174,12 @@ montar_tabela() {
 interrompido() {
   trap - INT TERM
   echo ""; echo "=== interrompido: encerrando o run atual e o FSDS ==="
-  parar_run; fechar_fsds; montar_tabela
+  parar_run
+  if [ -n "$MAPA_ATUAL" ]; then   # o mapa interrompido tambem entra no resumo
+    if [ -n "$RUN_DIR" ]; then linha_resumo "$(basename "$RUN_DIR")" "$(voltas_do_run "$RUN_DIR")" interrompido
+    else linha_resumo - 0 interrompido; fi
+  fi
+  fechar_fsds; montar_tabela
   echo "Resumo: $LOTE/resumo.tsv"; exit 130
 }
 trap interrompido INT TERM
@@ -161,13 +190,13 @@ fi
 
 for MAPA in $MAPAS; do
   echo ""; echo "################ $MAPA ################"
-  T0=$(date +%s)
+  T0=$(date +%s); MAPA_ATUAL="$MAPA"; RUN_DIR=""
   fechar_fsds
   abrir_fsds "$MAPA"
   echo "esperando a pista carregar..."
   if ! N_CONES=$(esperar_pista); then
     echo "ERRO: o FSDS nao abriu a pista $MAPA em $ESPERA_PISTA_S s (ver $LOTE/fsds_$MAPA.log); pulando"
-    printf "%s\t-\t0\tfsds_nao_abriu\t%s\n" "$MAPA" $(( $(date +%s) - T0 )) >> "$LOTE/resumo.tsv"
+    linha_resumo - 0 fsds_nao_abriu
     continue
   fi
   echo "pista carregada ($N_CONES cones no referee)"
@@ -189,7 +218,7 @@ for MAPA in $MAPAS; do
   if [ -z "$RUN_DIR" ]; then
     echo "ERRO: o rodar_simulacao.sh nao criou o run (ver $LOTE/$MAPA.log); pulando"
     parar_run
-    printf "%s\t-\t0\trun_nao_subiu\t%s\n" "$MAPA" $(( $(date +%s) - T0 )) >> "$LOTE/resumo.tsv"
+    linha_resumo - 0 run_nao_subiu
     continue
   fi
   RUN_DIRS+=("$RUN_DIR")
@@ -209,8 +238,7 @@ for MAPA in $MAPAS; do
   done
   parar_run
   FEITAS=$(voltas_do_run "$RUN_DIR")
-  printf "%s\t%s\t%s\t%s\t%s\n" "$MAPA" "$(basename "$RUN_DIR")" "$FEITAS" "$STATUS" \
-      $(( $(date +%s) - T0 )) >> "$LOTE/resumo.tsv"
+  linha_resumo "$(basename "$RUN_DIR")" "$FEITAS" "$STATUS"
   echo "$MAPA: $FEITAS voltas, $STATUS"
 done
 

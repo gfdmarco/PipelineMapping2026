@@ -12,8 +12,8 @@ Rodar (da raiz do repositorio):
 """
 import os
 import shutil
+import signal
 import subprocess
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -73,7 +73,7 @@ def ambiente(tmp_path):
     # sem exec: o bash precisa continuar com o caminho do Blocks na linha de comando
     _exec(blocks, "#!/bin/bash\ntrap 'kill $! 2>/dev/null; exit 0' TERM\nsleep 1000 & wait\n")
     _exec(engine / "fsds-v2.2.0-linux" / "FSDS.sh",
-          '#!/bin/bash\necho "$1" >> "$(dirname "$0")/urls"\n'
+          '#!/bin/bash\necho "$1" >> "$(dirname "$0")/urls"\necho "$@" >> "$(dirname "$0")/args"\n'
           'exec "$(dirname "$0")/FSOnline/Binaries/Linux/Blocks" "$@"\n')
     _exec(engine / "fsds_python" / "fsds.py", FAKE_FSDS_LIB)
     _exec(engine / "config" / "settings.json", "{}")
@@ -169,9 +169,50 @@ def test_recusa_arvore_suja(ambiente):
 
 
 @pytest.mark.parametrize("args", [["--voltas", "0"], ["--voltas", "x"], ["--mapas", "CustomMap"],
-                                  ["--opcao-que-nao-existe"]])
+                                  ["--opcao-que-nao-existe"], ["--mapas", "TrainingMap Trainingmap"],
+                                  ["--params", "/nao/existe.yaml"]])
 def test_argumentos_invalidos(ambiente, args):
     repo, env, _ = ambiente
     r = rodar(repo, env, *args)
     assert r.returncode == 1 and "ERRO" in r.stdout
     assert not list((repo / "runs").glob("lote_*"))
+
+
+def test_ctrl_c_grava_o_mapa_interrompido(ambiente):
+    repo, env, blocks = ambiente
+    proc = subprocess.Popen([str(repo / "tests" / "rodar_lote.sh"), "--voltas", "5",
+                             "--mapas", "TrainingMap CompetitionMap1"],
+                            env=dict(env, FAKE_DT="1"), stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True,
+                            # SIGINT padrao: se o pytest herdou o SIGINT ignorado (rodando
+                            # em segundo plano), o bash nao deixaria o lote armar o trap
+                            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    try:
+        saida = ""
+        for linha in proc.stdout:   # espera a 1a volta do 1o mapa
+            saida += linha
+            if "TrainingMap: volta" in linha:
+                break
+        proc.send_signal(signal.SIGINT)
+        saida += proc.communicate(timeout=60)[0]
+    finally:
+        proc.kill()
+    assert proc.returncode == 130, saida
+    lote, linhas = resumo(repo)
+    assert len(linhas) == 1 and linhas[0][0] == "TrainingMap" and linhas[0][3] == "interrompido"
+    assert int(linhas[0][2]) >= 1
+    (run,) = runs_criados(repo)
+    assert (run / "cleanup").read_text().strip() == "TERM"
+    assert (lote / "voltas.csv").read_text().split() == [str(run)]
+    assert subprocess.run(["pgrep", "-f", blocks]).returncode != 0
+
+
+def test_custom_map_path_relativo_vira_absoluto(ambiente, tmp_path, monkeypatch):
+    repo, env, blocks = ambiente
+    (tmp_path / "pista.csv").write_text("x\n")
+    monkeypatch.chdir(tmp_path)
+    r = rodar(repo, env, "--voltas", "1", "--mapas", "CustomMap", CUSTOM_MAP_PATH="pista.csv")
+    assert r.returncode == 0, r.stdout + r.stderr
+    args = (Path(blocks).parents[3] / "args").read_text().split()
+    assert args[0] == "/Game/customMap?listen"
+    assert f"-CustomMapPath={tmp_path / 'pista.csv'}" in args
