@@ -44,7 +44,7 @@ Sentinelas em out_dir: V2_READY, RESTART_REQUEST/RESTARTED (modo a),
 V2_SWITCH_DONE, V2_ERROR (com a mensagem), BAG_ENDED/FINAL_DONE.
 Eventos em out_dir/eventos_v2.jsonl (t_sim e t_wall em cada linha).
 
-AO VIVO (rodar_simulacao.sh --localizacao; so modo b). Os padroes dos parametros abaixo
+AO VIVO (rodar_simulacao.sh, sempre; so modo b). Os padroes dos parametros abaixo
 reproduzem o comportamento do replay, que nao muda:
   * ao_vivo:=true  -- a porta nunca morre por um erro ANTES do finish:
       - falha do run_ready ou do acompanhamento vira 'aviso' (V2_AVISO);

@@ -81,10 +81,11 @@ Como ler a idade:
 ## Obsoleto
 
 **`std_msgs/Float32MultiArray` (`cones_msg:=array`)**: triplas achatadas
-`[lateral (+DIREITA), frente, classe]`, sem carimbo. **Obsoleto, a remover na Etapa 6.**
-Continua aceito até lá, sem mudança (inclusive a assinatura reliable). Hoje o
-`/lidar_node/final_array` da Jetson ainda publica nesse formato: a troca de tipo no mesmo
-nome de tópico tem que ser feita junto com a Percepção.
+`[lateral (+DIREITA), frente, classe]`, sem carimbo. **Removido do CarNode na Fase 6**
+(junto com o parâmetro `cones_msg` e o `use_internal_perception`): o CarNode só assina
+`PoseArray`. O `/lidar_node/final_array` da Jetson ainda publica nesse formato: até a
+Percepção trocar o tipo no mesmo nome de tópico, nada chega ao CarNode no carro e o
+watchdog freia.
 
 ## Pendente
 

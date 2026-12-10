@@ -1,6 +1,6 @@
 # mapping_cartographer
 
-Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS). Com a opção `--localizacao`, o Cartographer passa sozinho para localização pura depois da 3ª volta. Sem ela, continua mapeando até o fim.
+Mapeamento da Unicamp E-Racing, divisão Driverless. O carro monta o mapa dos cones da pista na primeira volta, calcula uma trajetória global e passa a segui-la. A localização vem do Cartographer 2D (LiDAR + odometria da INS), que passa sozinho para localização pura depois da 3ª volta. Se essa troca abortar antes de terminar, ele continua mapeando até o fim.
 
 Hoje tudo roda no simulador **FSDS**, com uma INS simulada (`sbg_mock.py`) que publica os mesmos tópicos e TFs do driver do SBG Ellipse2-D do carro. A integração no carro real fica para 2027.
 
@@ -48,7 +48,7 @@ flowchart LR
     LEV["cloud_leveler"]
     O2D["odom2d"]
     CARTO["Cartographer 2D"]
-    TROCA["troca_v2.py<br/>(só com --localizacao)"]
+    TROCA["troca_v2.py<br/>(troca para localização pura)"]
     CAR["CarNode<br/>mapa de cones, missão,<br/>planejamento, controle"]
     MON["loop_monitor, viz_node,<br/>map_viewer"]
     RUNS[("runs/&lt;data_hora&gt;<br/>jsonl, logs, bag")]
@@ -59,11 +59,9 @@ flowchart LR
     BRIDGE -- "/lidar_node/cones" --> CAR
     SBG -- "/imu/odometry" --> O2D
     SBG -- "TF odom→base_link" --> CAR
-    LEV -- "/mapping/points_level" --> CARTO
-    O2D -- "/mapping/odom_2d" --> CARTO
-    LEV -.-> TROCA
-    O2D -.-> TROCA
-    TROCA -. "/v2/points_level, /v2/odom_2d" .-> CARTO
+    LEV -- "/mapping/points_level" --> TROCA
+    O2D -- "/mapping/odom_2d" --> TROCA
+    TROCA -- "/v2/points_level, /v2/odom_2d" --> CARTO
     CARTO -- "TF map→odom" --> CAR
     CAR -- "setCarControls" --> FSDS
     CARTO --> MON
@@ -72,7 +70,7 @@ flowchart LR
     CAR --> RUNS
 ```
 
-Com `--localizacao`, o Cartographer recebe a nuvem e a odometria pelo `troca_v2.py`, que segura os dados durante a troca para localização pura.
+O Cartographer recebe a nuvem e a odometria pelo `troca_v2.py`, que segura os dados durante a troca para localização pura. Até a 10/12 isso dependia da opção `--localizacao`; agora é o padrão (por isso os runs antigos das tabelas acima ainda citam a opção).
 
 ## Início rápido
 

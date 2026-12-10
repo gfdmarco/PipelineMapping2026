@@ -116,7 +116,8 @@ def test_para_em_n_voltas_com_cleanup(ambiente):
     for run, mapa in zip(runs, ["TrainingMap", "CompetitionMap1"]):
         assert (run / "cleanup").read_text().strip() == "TERM"   # cleanup do run rodou
         args = (run / "args").read_text().split()
-        assert args[:2] == ["--no-viewer", "--localizacao"] and args[-2:] == ["--mapa", mapa]
+        # a localizacao pura e o padrao do rodar_simulacao.sh: nao vai flag
+        assert args == ["--no-viewer", "--mapa", mapa]
     # a tabela recebeu os dois runs, e nenhum FSDS falso ficou aberto
     assert sorted((lote / "voltas.csv").read_text().split()) == sorted(map(str, runs))
     assert subprocess.run(["pgrep", "-f", blocks]).returncode != 0
@@ -170,7 +171,8 @@ def test_recusa_arvore_suja(ambiente):
 
 @pytest.mark.parametrize("args", [["--voltas", "0"], ["--voltas", "x"], ["--mapas", "CustomMap"],
                                   ["--opcao-que-nao-existe"], ["--mapas", "TrainingMap Trainingmap"],
-                                  ["--params", "/nao/existe.yaml"]])
+                                  ["--params", "/nao/existe.yaml"],
+                                  ["--sem-localizacao"]])   # saiu na Fase 6: localizacao e o padrao
 def test_argumentos_invalidos(ambiente, args):
     repo, env, _ = ambiente
     r = rodar(repo, env, *args)
