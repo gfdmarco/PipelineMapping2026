@@ -16,6 +16,8 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <!-- cartographer_ros_msgs (LandmarkList) so com publish_landmarks=True; vem com o mapping_slam -->
   <!-- fsds (biblioteca) e o modelo YOLO vem do mapping_engine, fora do rosdep -->
 
   <export>
