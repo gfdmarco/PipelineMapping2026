@@ -1,10 +1,14 @@
-# Parametros do planejador global (PlannerParams, planner_params.py) para o FSDS.
-# Lido pelo CarNode UMA vez, na subida (rodar_simulacao.sh --params <yaml>);
-# mudar com o no rodando e recusado: reinicie o no.
-# TODO valor com ponto decimal (6.0, nao 6): o Humble recusa inteiro em
+# Parametros do CarNode no FSDS: planejador global (planner.*, PlannerParams,
+# planner_params.py) e as constantes de ajuste do no (Fase 6, item 4).
+# Lido pelo CarNode UMA vez, na subida (sim.launch.py params:=<yaml>, ou
+# rodar_simulacao.sh --params <yaml>); mudar com o no rodando nao tem efeito
+# (planner.* e recusado): reinicie o no.
+# TODO valor double com ponto decimal (6.0, nao 6): o Humble recusa inteiro em
 # parametro double e o no nao sobe. As chaves sob planner tem que ser
-# exatamente os campos do PlannerParams (tests/unitarios/test_planner_yaml.py):
-# um nome errado seria ignorado em silencio.
+# exatamente os campos do PlannerParams (tests/unitarios/test_planner_yaml.py);
+# as demais, os parametros declarados no carNode.py (tests/unitarios/
+# test_params_yaml.py): um nome errado seria ignorado em silencio.
+# Os padroes no codigo sao estes mesmos valores: sem o YAML nada muda.
 CarNode:
   ros__parameters:
     planner:
@@ -17,3 +21,25 @@ CarNode:
       min_speed: 4.5               # m/s: velocidade com agressividade 0
       max_speed: 12.0              # m/s: teto com agressividade maxima
       aggressiveness_per_lap: 0.25 # quanto a agressividade (0 a 1) sobe a cada volta completada no TRACK
+    # detector de volta (core.LapDetector)
+    min_distance_traveled_m: 30.0  # m: distancia minima percorrida na volta antes de poder fechar
+    position_threshold_m: 6.0      # m: raio em torno da pose de largada que fecha a volta
+    heading_threshold_deg: 30.0    # graus: diferenca maxima de rumo contra a largada
+    rearm_distance_m: 12.0         # m: afastar-se isso da largada antes da proxima volta
+    # missao e mapa
+    # ATENCAO: freeze_after_laps, o n_laps do troca_v2 (mapping_slam/config/troca_v2.yaml)
+    # e o esperar_voltas_carnode do sim.launch.py tem que andar JUNTOS (hoje os tres = 3):
+    # a troca para localizacao espera o CarNode congelar o mapa nessa volta.
+    freeze_after_laps: 3           # voltas: congela o mapa ao fechar esta volta (inteiro; 0 = nunca)
+    freeze_map_in_track: false     # congela o mapa tambem ao entrar no TRACK
+    local_memory_s: 5.0            # s: memoria curta de cones da rota local (0.0 desliga)
+    reproject_min_move_m: 0.3      # m: correcao do SLAM menor que isso nao refaz o mapa
+    reproject_after_freeze_s: 10.0 # s: reproject forcado depois do congelamento
+    # controle e seguranca
+    track_control_hz: 20.0         # Hz: laco de controle do TRACK
+    cones_timeout_s: 0.5           # s sem cones novos -> freia (EXPLORE)
+    track_stale_s: 2.0             # s sem cones no TRACK antes de frear
+    ins_timeout_s: 0.2             # s sem INS -> freia
+    # contrato dos cones (docs/INTERFACES.md)
+    cones_age_max_s: 0.5           # s: idade do carimbo acima disso -> aviso
+    cones_class_tol: 0.05          # |z - inteiro| acima disso -> cor invalida, cone descartado

@@ -77,7 +77,7 @@ def generate_launch_description():
                               description='nome do mapa aberto no FSDS (parametro mapa do CarNode)'),
         DeclareLaunchArgument('params',
                               default_value=os.path.join(share('autonomous_vehicle'), 'config', 'planner_sim.yaml'),
-                              description='YAML com os planner.* do CarNode'),
+                              description='YAML do CarNode (planner.* e os parametros de ajuste do no)'),
         DeclareLaunchArgument('sbg_params',
                               default_value=os.path.join(share('mapping_simulacao'), 'config', 'sbg_mock.yaml'),
                               description='YAML do sbg_mock (o mesmo formato do driver do SBG)'),
