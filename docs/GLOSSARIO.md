@@ -83,7 +83,7 @@ As fases do `PLANO_MIGRACAO.md`, que é um arquivo local da raiz e fica fora do 
 | 3 | `mapping_engine` (FSDS, `fsds`, `settings.json`, YOLO) |
 | 4 | Documentação |
 | 5 | Testes [T0 a T4](TESTES.md) |
-| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2: transformar `slam` e `simulacao` em pacotes e unificar `telemetry.py`/`ground_filter.py`. Item 3: `sim.launch.py` e `replay.launch.py`. Item 4: constantes para YAML. Limite: 19/12 |
+| 6 | Launch files e pacotes, um PR por item. Item 1 (mergeado em 10/12, PR #10): remover o caminho antigo de cones (`Float32MultiArray`, `cones_msg:=array`, `use_internal_perception`) e tornar a localização pura o padrão. Item 2 (mergeado em 10/12, PR #12): `slam` e `simulacao` viraram os pacotes `mapping_slam` e `mapping_simulacao`, e `telemetry.py`/`ground_filter.py` ficaram numa cópia só, no `autonomous_vehicle`. Item 3: `sim.launch.py` e `replay.launch.py`. Item 4: constantes para YAML. Limite: 19/12 |
 
 ### Fase A e Fase B (A10 v1)
 
