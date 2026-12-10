@@ -3,7 +3,7 @@
 # junta tudo numa tabela (tests/analysis/tabela_voltas.py). Etapa 4, Fase 2 (baseline).
 #
 # Para cada mapa: fecha o FSDS que estiver aberto, abre o FSDS direto no mapa
-# (sem menu), espera a pista carregar, sobe o tests/rodar_simulacao.sh --no-viewer
+# (sem menu; caminhos dos assets em caminho_mapa), espera a pista carregar, sobe o tests/rodar_simulacao.sh --no-viewer
 # --mapa <mapa> e encerra o run (como fechar o viewer) quando o referee contar N voltas.
 #
 # Uso:
@@ -93,11 +93,20 @@ fechar_fsds() {
   pkill -KILL -f "$FSDS_BIN_PAT"; sleep 1
 }
 
+caminho_mapa() {   # nome do menu -> caminho do asset no FSDS (UE4Project/Content/...)
+  case "$1" in
+    TrainingMap) echo "/Game/TrainingMap";;
+    CustomMap) echo "/Game/customMap";;              # minusculo no projeto
+    CompetitionMap*) echo "/Game/Competition/$1";;   # inclui os Testday
+    *) echo "/Game/$1";;
+  esac
+}
+
 abrir_fsds() {   # $1 = mapa. Mesmo preparo do abrir_fsds.sh, mas com o mapa na linha
-  local mapa="$1" extra=()   # de comando: a URL /Game/<mapa> tem de vir logo apos o binario
+  local mapa="$1" extra=()   # de comando: a URL do mapa tem de vir logo apos o binario
   [ "$mapa" = CustomMap ] && extra=(-CustomMapPath="$CUSTOM_MAP_PATH")
   cp "$ENGINE/config/settings.json" "$FSDS_DIR/settings.json"
-  ( cd "$FSDS_DIR" && setsid ./FSDS.sh "/Game/$mapa?listen" -windowed "${extra[@]}" \
+  ( cd "$FSDS_DIR" && setsid ./FSDS.sh "$(caminho_mapa "$mapa")?listen" -windowed "${extra[@]}" \
       > "$LOTE/fsds_$mapa.log" 2>&1 & )
 }
 

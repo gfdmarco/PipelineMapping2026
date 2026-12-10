@@ -73,7 +73,8 @@ def ambiente(tmp_path):
     # sem exec: o bash precisa continuar com o caminho do Blocks na linha de comando
     _exec(blocks, "#!/bin/bash\ntrap 'kill $! 2>/dev/null; exit 0' TERM\nsleep 1000 & wait\n")
     _exec(engine / "fsds-v2.2.0-linux" / "FSDS.sh",
-          '#!/bin/bash\nexec "$(dirname "$0")/FSOnline/Binaries/Linux/Blocks" "$@"\n')
+          '#!/bin/bash\necho "$1" >> "$(dirname "$0")/urls"\n'
+          'exec "$(dirname "$0")/FSOnline/Binaries/Linux/Blocks" "$@"\n')
     _exec(engine / "fsds_python" / "fsds.py", FAKE_FSDS_LIB)
     _exec(engine / "config" / "settings.json", "{}")
     env = dict(os.environ,
@@ -119,6 +120,9 @@ def test_para_em_n_voltas_com_cleanup(ambiente):
     # a tabela recebeu os dois runs, e nenhum FSDS falso ficou aberto
     assert sorted((lote / "voltas.csv").read_text().split()) == sorted(map(str, runs))
     assert subprocess.run(["pgrep", "-f", blocks]).returncode != 0
+    # caminho do asset: os mapas de competicao ficam em Content/Competition/
+    urls = (Path(blocks).parents[3] / "urls").read_text().split()
+    assert urls == ["/Game/TrainingMap?listen", "/Game/Competition/CompetitionMap1?listen"]
 
 
 def test_timeout_sem_volta_nova_segue_para_o_proximo(ambiente):
