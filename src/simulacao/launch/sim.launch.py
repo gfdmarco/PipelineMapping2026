@@ -56,7 +56,8 @@ def _config(pacote, arquivo):
 def _yamls_dos_nos():
     """YAML de cada no (Fase 6, item 4): passados aos nos e copiados para o run."""
     return [_config('autonomous_vehicle', 'odom2d.yaml'),
-            _config('autonomous_vehicle', 'cloud_leveler.yaml')]
+            _config('autonomous_vehicle', 'cloud_leveler.yaml'),
+            _config('mapping_slam', 'troca_v2.yaml')]
 
 
 def _verdade(valor):
@@ -143,7 +144,9 @@ def generate_launch_description():
         launch_arguments={
             'config_dir': cfg('config_dir'), 'map_lua': cfg('map_lua'), 'loc_lua': cfg('loc_lua'),
             'use_sim_time': 'false', 'run_dir': run_dir, 'ao_vivo': 'true', 'troca_max_s': '1.0',
-            # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
+            # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos.
+            # O 3 tem que andar junto com o freeze_after_laps do CarNode
+            # (planner_sim.yaml) e o n_laps do troca_v2.yaml (mapping_slam)
             'esperar_voltas_carnode': PythonExpression(
                 ["'3' if '", cfg('carro'), "'.strip().lower() in ('true', '1', 'yes', 'on') else '0'"]),
         }.items())

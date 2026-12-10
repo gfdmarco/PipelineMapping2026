@@ -40,8 +40,11 @@ def generate_launch_description():
                               description='troca_v2 ao vivo (true) ou replay (false)'),
         DeclareLaunchArgument('troca_max_s', default_value='1.0',
                               description='prazo de cada passo da troca ao vivo (s)'),
+        # tem que andar junto com o freeze_after_laps do CarNode e o n_laps do
+        # troca_v2.yaml (hoje os tres = 3)
         DeclareLaunchArgument('esperar_voltas_carnode', default_value='3',
-                              description='troca so depois de N voltas do CarNode (0 = sem CarNode)'),
+                              description='troca so depois de N voltas do CarNode (0 = sem CarNode); '
+                                          '= freeze_after_laps do CarNode e n_laps do troca_v2.yaml'),
     ]
     use_sim_time = ParameterValue(cfg('use_sim_time'), value_type=bool)
 
@@ -53,9 +56,11 @@ def generate_launch_description():
         parameters=[{'use_sim_time': use_sim_time}],
         output='own_log',
     )
+    # ajuste (far_m, n_laps, reta...) no troca_v2.yaml; a fiacao do launch vem
+    # depois e passa por cima dele
     troca = Node(
         package='mapping_slam', executable='troca_v2', exec_name='troca_v2',
-        parameters=[{
+        parameters=[os.path.join(get_package_share_directory('mapping_slam'), 'config', 'troca_v2.yaml'), {
             'use_sim_time': use_sim_time,
             'modo': 'b',
             'out_dir': cfg('run_dir'),

@@ -61,7 +61,8 @@ def _config(pacote, arquivo):
 def _yamls_dos_nos():
     """YAML de cada no que o replay sobe (Fase 6, item 4): passados e copiados para o run."""
     return [_config('autonomous_vehicle', 'odom2d.yaml'),
-            _config('autonomous_vehicle', 'cloud_leveler.yaml')]
+            _config('autonomous_vehicle', 'cloud_leveler.yaml'),
+            _config('mapping_slam', 'troca_v2.yaml')]
 
 
 def _preparar(context):
