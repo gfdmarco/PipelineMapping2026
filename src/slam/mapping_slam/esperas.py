@@ -48,9 +48,17 @@ def esperar_topico(argv=None):
         while not recebeu and (a.timeout <= 0 or time.monotonic() - t0 < a.timeout):
             rclpy.spin_once(node, timeout_sec=0.2)
     except KeyboardInterrupt:
-        sys.exit(130)
+        return 130
+    except Exception:  # noqa: BLE001
+        # SIGINT no Humble: ExternalShutdownException (classe que o Foxy nao tem)
+        if rclpy.ok():
+            raise
+        return 130
     finally:
-        node.destroy_node()
+        try:
+            node.destroy_node()
+        except Exception:  # noqa: BLE001
+            pass
         rclpy.try_shutdown()
     if recebeu:
         print('%s chegou em %.1f s' % (a.topico, time.monotonic() - t0), flush=True)
