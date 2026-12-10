@@ -6,7 +6,7 @@
 #
 # Localizacao pura (A10 v2, modo b, janela 2,5 m) e o comportamento padrao: mapeia
 # as voltas 1-3, troca sozinho para localizacao pura e localiza ate o fim
-# (src/slam/localizacao/troca_v2.py; ver o README de la). Se a troca abortar antes
+# (mapping_slam.troca_v2, em src/slam; ver o src/slam/README.md). Se a troca abortar antes
 # do finish, avisa e segue mapeando. A antiga opcao --localizacao nao existe mais.
 #
 # Uso:
@@ -38,13 +38,15 @@ export MAPPING_ROOT="$(dirname "$SCRIPT_DIR")"
 export MAPPING_ENGINE_DIR="${MAPPING_ENGINE_DIR:-$(dirname "$MAPPING_ROOT")/mapping_engine}"
 M="$MAPPING_ROOT"
 CONFIG_DIR="$M/src/slam/config"          # lua de mapeamento (janela25) e de localizacao
-BRIDGE="$M/src/simulacao/main.py"
-SBG_MOCK="$M/src/simulacao/sbg_mock.py"
-SBG_YAML="$M/src/simulacao/sbg_mock.yaml"
+# Pacotes mapping_simulacao (ponte do FSDS, sbg_mock) e mapping_slam (troca_v2) rodam
+# do codigo-fonte, pelo PYTHONPATH, como o autonomous_vehicle (sem colcon build)
+SIM_PKG="$M/src/simulacao"
+SBG_YAML="$SIM_PKG/config/sbg_mock.yaml"
 INS_ERROR=${INS_ERROR:-${ODOM_MODE:-ins}}
 PIPE="$M/src/pipeline/autonomous_vehicle"
 # A10 v2 (localizacao pura, sempre)
-LOC_PY_DIR="$M/src/slam/localizacao"     # troca_v2.py, svc_util_mt.py, fase_b_start.py
+SLAM_PKG="$M/src/slam"
+LOC_PY_DIR="$SLAM_PKG/mapping_slam"      # troca_v2.py, svc_util_mt.py, pose_util.py
 V2_MAP_LUA="fsds_cartographer_janela25.lua"
 V2_LOC_LUA="fsds_cartographer_localization.lua"
 
@@ -118,7 +120,7 @@ for f in "$MAPPING_ENGINE_DIR/fsds_python/fsds" "$MAPPING_ENGINE_DIR/modelos/bes
 done
 
 for f in "$LOC_PY_DIR/troca_v2.py" "$LOC_PY_DIR/svc_util_mt.py" "$CONFIG_DIR/$V2_MAP_LUA" \
-         "$CONFIG_DIR/$V2_LOC_LUA" "$LOC_PY_DIR/fase_b_start.py"; do
+         "$CONFIG_DIR/$V2_LOC_LUA" "$LOC_PY_DIR/pose_util.py"; do
   [ -f "$f" ] || { echo "ERRO: a localizacao pura (A10 v2) precisa de $f"; exit 1; }
 done
 
@@ -149,15 +151,18 @@ PATTERNS=(
   "cartographer_node"
   "static_transform_publisher.*lidar_link"
   "static_transform_publisher.*imu_link"
-  "simulacao/main.py"
-  "simulacao/sbg_mock.py"
+  "mapping_simulacao.main"
+  "mapping_simulacao.sbg_mock"
+  "simulacao/main.py"         # caminho antigo (antes dos pacotes, Fase 6): so sobras de runs antigos
+  "simulacao/sbg_mock.py"     # idem
   "autonomous_vehicle.odom2d"
   "autonomous_vehicle.cloud_leveler"
   "monitores/loop_monitor.py"
   "monitores/viz_node.py"
   "monitores/map_viewer.py"
   "autonomous_vehicle.carNode"
-  "localizacao/troca_v2.py"
+  "mapping_slam.troca_v2"
+  "localizacao/troca_v2.py"   # caminho antigo: so sobras de runs antigos
 )
 kill_pipeline() {
   for p in "${PATTERNS[@]}"; do pkill -INT -f "$p" 2>/dev/null; done
@@ -265,11 +270,13 @@ ros2 run tf2_ros static_transform_publisher \
     --frame-id base_link --child-frame-id imu_link &
 
 echo "=== Bridge FSDS (LiDAR, cones, ground truth) ==="
-python3 "$BRIDGE" > >(tee "$MAPPING_RUN_DIR/bridge.log") 2>&1 &
+PYTHONPATH="$SIM_PKG:$PIPE:$PYTHONPATH" python3 -c "from mapping_simulacao.main import main; main()" \
+    > >(tee "$MAPPING_RUN_DIR/bridge.log") 2>&1 &
 sleep 4   # YOLO carregando (e o reset do carro na largada, antes do 1o fix da INS)
 
 echo "=== INS: sbg_mock (SBG Ellipse2-D, erro=$INS_ERROR) ==="
-python3 "$SBG_MOCK" --ros-args --params-file "$SBG_YAML" -p mock.error_model:=$INS_ERROR \
+PYTHONPATH="$SIM_PKG:$PIPE:$PYTHONPATH" python3 -c "from mapping_simulacao.sbg_mock import main; main()" \
+    --ros-args --params-file "$SBG_YAML" -p mock.error_model:=$INS_ERROR \
     > >(tee "$MAPPING_RUN_DIR/sbg_mock.log") 2>&1 &
 
 # O Cartographer so sobe com a INS ALINHADA (NAV_POSITION = 1a /imu/odometry):
@@ -308,7 +315,7 @@ ros2 run cartographer_ros cartographer_node \
 # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
 ESPERAR_CARNODE=3; [ $RUN_CAR = 1 ] || ESPERAR_CARNODE=0
 echo "=== A10 v2: troca_v2.py (porta /mapping/* -> /v2/*; troca depois da volta 3, esperar_voltas_carnode=$ESPERAR_CARNODE) ==="
-python3 "$LOC_PY_DIR/troca_v2.py" --ros-args \
+PYTHONPATH="$SLAM_PKG:$PYTHONPATH" python3 -c "from mapping_slam.troca_v2 import main; main()" --ros-args \
     -p modo:=b -p out_dir:="$MAPPING_RUN_DIR" \
     -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:="$V2_LOC_LUA" \
     -p ao_vivo:=true -p troca_max_s:=1.0 -p esperar_voltas_carnode:=$ESPERAR_CARNODE \

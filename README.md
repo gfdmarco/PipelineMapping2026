@@ -45,8 +45,8 @@ Para comparar: no run `20261208_133029` (CompetitionMap1, 2 voltas, sem a memór
 ```mermaid
 flowchart LR
     FSDS["FSDS<br/>(mapping_engine)"]
-    BRIDGE["simulacao/main.py<br/>ponte: LiDAR, YOLO, referee"]
-    SBG["simulacao/sbg_mock.py<br/>INS simulada"]
+    BRIDGE["mapping_simulacao/main.py<br/>ponte: LiDAR, YOLO, referee"]
+    SBG["mapping_simulacao/sbg_mock.py<br/>INS simulada"]
     LEV["cloud_leveler"]
     O2D["odom2d"]
     CARTO["Cartographer 2D"]
@@ -102,9 +102,10 @@ mapping_cartographer/
 ├── src/
 │   ├── pipeline/autonomous_vehicle/   pacote ROS 2 do carro: CarNode, mapa de cones, missão,
 │   │                                  planejamento, controle, odom2d, cloud_leveler
-│   ├── slam/config/                   os 3 .lua do Cartographer
-│   ├── slam/localizacao/              troca automática para localização pura (A10 v2)
-│   └── simulacao/                     ponte com o FSDS e INS simulada (sbg_mock)
+│   ├── slam/                          pacote ROS 2 mapping_slam: os 3 .lua do Cartographer (config/)
+│   │                                  e a troca automática para localização pura, A10 v2 (mapping_slam/)
+│   └── simulacao/                     pacote ROS 2 mapping_simulacao: ponte com o FSDS e INS
+│                                      simulada (sbg_mock); usa telemetry e ground_filter do autonomous_vehicle
 ├── tests/
 │   ├── rodar_simulacao.sh             run ao vivo no FSDS
 │   ├── rodar_replay.sh                replay de um bag, sem FSDS

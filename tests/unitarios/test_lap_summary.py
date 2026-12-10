@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_lap_summary.py -- LapSummarizer (src/simulacao/lap_summary.py), sem FSDS.
+"""test_lap_summary.py -- LapSummarizer (src/simulacao/mapping_simulacao/lap_summary.py), sem FSDS.
 
 Sequencias de leituras do referee (doo acumulado, lista de tempos de volta) ->
 eventos lap_summary esperados.
@@ -27,7 +27,7 @@ def _raiz():
 
 
 sys.path.insert(0, os.path.join(_raiz(), "src", "simulacao"))
-from lap_summary import LapSummarizer   # noqa: E402
+from mapping_simulacao.lap_summary import LapSummarizer   # noqa: E402
 
 
 def _rodar(leituras):

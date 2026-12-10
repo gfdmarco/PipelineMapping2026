@@ -2,7 +2,9 @@
 
 A v1 (`docs/registros/localizacao_v1.md`) usou duas execuções: a Fase A pausava o bag no fim da volta 3, detectado pelo GT, e a Fase B recomeçava com `--start-offset`. Ao vivo não dá para pausar o bag, e não existe GT. A v2 faz a troca **com o bag tocando sem parar** e decide **só com a pose do próprio Cartographer**. O GT é usado apenas pelo `compare_v2.py`, para medir.
 
-Da v1 são reaproveitados, sem edição: `src/slam/config/fsds_cartographer_localization.lua`, `tests/replay/static_tf_replay.py` e as funções de pose do `fase_b_start.py` (nesta pasta). Também se reaproveita o `tests/replay/compare_runs.py`.
+Da v1 são reaproveitados, sem edição: `src/slam/config/fsds_cartographer_localization.lua`, `tests/replay/static_tf_replay.py` e as funções de pose do `fase_b_start.py`, que desde a Fase 6 ficam no `mapping_slam/pose_util.py` (sem `rosbag2_interfaces`, que não existe no Foxy). Também se reaproveita o `tests/replay/compare_runs.py`.
+
+Esta pasta é o pacote ROS 2 `mapping_slam` (Fase 6): os `.lua` em `config/` e o código em `mapping_slam/`. Os scripts de `tests/` rodam do código-fonte, pelo `PYTHONPATH` (`python3 -c "from mapping_slam.troca_v2 import main; main()"`).
 
 | Arquivo | O que faz |
 |---|---|

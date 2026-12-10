@@ -10,7 +10,7 @@ no `.lua` em segundos, sem abrir o FSDS.
 | `bag_to_offline.py` | rosbag2 gravado no FSDS → `odom.csv`, `gt.csv`, `clouds.bin`, `stats.txt` |
 | `synth_fsds.py` | dados sintéticos com a geometria real: cones e trajeto de um run, Lidar1 antigo (4 feixes, ±5°, 180°; **pendência:** o `settings.json` atual tem 32 feixes, ±15°, e o `synth_fsds.py` ainda não foi alterado), arfagem, ruído, deriva, atraso de horário |
 | `make_laps.py` | trajeto de N voltas completas na pista real (para testar loop closure) |
-| `level_clouds.py` | aplica o mesmo nivelamento de chão da bridge (`ground_filter.py`) |
+| `level_clouds.py` | aplica o mesmo nivelamento de chão da bridge (`autonomous_vehicle/ground_filter.py`) |
 | `eval.py` | erro cru, erro **alinhado** (forma do mapa) e RPE a cada 10 m |
 | `run_variants.sh` | roda várias variações do `.lua` no mesmo conjunto de dados |
 
