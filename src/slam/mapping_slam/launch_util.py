@@ -1,6 +1,7 @@
 """launch_util.py -- ajudantes dos launch files do Mapeamento (Fase 6, item 3).
 
-Usado pelo slam.launch.py (deste pacote) e pelo sim.launch.py (mapping_simulacao).
+Usado pelo slam.launch.py (deste pacote) e pelo sim.launch.py e replay.launch.py
+(mapping_simulacao).
 Sem rclpy: so a biblioteca launch. Tudo aqui existe no Foxy (carro) e no Humble (PC),
 conferido no contener ros:foxy em 10/12/2026.
 
@@ -108,14 +109,21 @@ def essencial(acao, nome):
     return RegisterEventHandler(OnProcessExit(target_action=acao, on_exit=ao_sair))
 
 
-def depois_de(acao, entidades):
+def depois_de(acao, entidades, exigir_ok=False):
     """Sobe `entidades` quando `acao` terminar, a nao ser que o launch ja esteja
     encerrando: um processo iniciado depois do evento de shutdown nao recebe o
-    SIGINT dele e ficaria orfao."""
+    SIGINT dele e ficaria orfao. exigir_ok: se `acao` sair com codigo != 0, encerra
+    o launch (Shutdown) em vez de subir `entidades`."""
     entidades = list(entidades)
 
     def ao_sair(evento, context):
-        return [] if context.is_shutdown else entidades
+        if context.is_shutdown:
+            return []
+        if exigir_ok and evento.returncode != 0:
+            nome = evento.action.process_details['name']
+            return [LogInfo(msg='%s falhou (codigo %s): encerrando o launch' % (nome, evento.returncode)),
+                    Shutdown(reason='%s falhou' % nome)]
+        return entidades
     return RegisterEventHandler(OnProcessExit(target_action=acao, on_exit=ao_sair))
 
 

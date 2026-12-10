@@ -51,6 +51,8 @@ python3 replay/compare_runs.py ../runs/v2_b_20261107_145701_20261207_231539_fsds
 
 O `<run_novo>` é a pasta `v2_b_20261107_145701_<data_hora>_fsds_cartographer_janela25` que o replay acabou de criar.
 
+Variante pelo launch (Fase 6), com o workspace compilado: troque a primeira linha por `ros2 launch mapping_simulacao replay.launch.py bag:=../runs/20261107_145701/bag` (depois de `source ../install/setup.bash`). O run sai com o mesmo nome e as comparações são as mesmas. Confira também que o log do launch não tem `ERRO` (troca ou consulta final faltando).
+
 **Passa se:** nenhuma volta de 4 a 17 piora mais de 0,5 m na mediana, nas duas comparações. Esse é o ruído entre replays iguais. Se uma volta falhar, repita uma vez antes de concluir.
 
 O replay não sobe o CarNode nem o `rodar_simulacao.sh`. Ele só roda o Cartographer, o `troca_v2.py`, o `odom2d` e o `cloud_leveler`. Por isso, uma mudança só no CarNode ou nos scripts ao vivo passa no T2 por construção, e quem a valida é o T3.
