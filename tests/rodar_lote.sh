@@ -7,10 +7,10 @@
 # --mapa <mapa> e encerra o run (como fechar o viewer) quando o referee contar N voltas.
 #
 # Uso:
-#   ./rodar_lote.sh                        -> 7 mapas, 10 voltas, --localizacao
+#   ./rodar_lote.sh                        -> 7 mapas, 10 voltas (com a troca para
+#                                             localizacao pura, padrao do rodar_simulacao.sh)
 #   ./rodar_lote.sh --voltas 3 --mapas "TrainingMap CompetitionMap1"   (teste rapido)
 #   ./rodar_lote.sh --params <yaml>        -> repassado ao rodar_simulacao.sh
-#   ./rodar_lote.sh --sem-localizacao      -> sem a troca da A10 v2
 #   ./rodar_lote.sh --no-bag               -> sem rosbag (~0,5 MB/s por run)
 #   ./rodar_lote.sh --timeout-volta 240    -> desiste do mapa se passar esse tempo (s)
 #                                             sem volta nova (padrao 240; a 1a volta
@@ -37,7 +37,7 @@ MAPAS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapT
 VOLTAS=10; TIMEOUT_VOLTA=240
 EXTRA_1A_VOLTA="${EXTRA_1A_VOLTA:-120}"   # s a mais na 1a volta (subida + exploracao)
 ESPERA_PISTA_S="${ESPERA_PISTA_S:-180}"   # s para o FSDS abrir a pista
-LOC=1; BAG=1; PERMITIR_ALTERADO=0; PARAMS=""
+BAG=1; PERMITIR_ALTERADO=0; PARAMS=""
 
 uso() { sed -n '/^# Uso:/,/^#$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 valor() { if [ -z "$2" ] || [ "${2#--}" != "$2" ]; then echo "ERRO: $1 precisa de um valor"; exit 1; fi; }
@@ -49,7 +49,6 @@ while [ $# -gt 0 ]; do
       [ -f "$2" ] || { echo "ERRO: --params: $2 nao encontrado"; exit 1; }
       PARAMS="$(realpath "$2")"; shift;;
     --timeout-volta) valor "$1" "$2"; TIMEOUT_VOLTA="$2"; shift;;
-    --sem-localizacao) LOC=0;;
     --no-bag) BAG=0;;
     --permitir-alterado) PERMITIR_ALTERADO=1;;
     -h|--help) uso; exit 0;;
@@ -87,7 +86,6 @@ LOTE="$M/runs/lote_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOTE"
 printf "mapa\trun\tvoltas\tstatus\tduracao_s\n" > "$LOTE/resumo.tsv"
 RUN_ARGS=(--no-viewer)
-[ $LOC = 1 ] && RUN_ARGS+=(--localizacao)
 [ $BAG = 0 ] && RUN_ARGS+=(--no-bag)
 [ -n "$PARAMS" ] && RUN_ARGS+=(--params "$PARAMS")
 echo "=== lote: $LOTE"

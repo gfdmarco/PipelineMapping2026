@@ -1,7 +1,8 @@
 -- COPIA (07/12) do lua de mapeamento src/slam/config/fsds_cartographer.lua
 -- (md5 b104eecdd71fbedfd15c36d6b6d9470a, o mesmo arquivado nos runs v2_* de 07/12),
 -- com UMA mudanca: fast_correlative_scan_matcher.linear_search_window 7 -> 2.5 m (ver abaixo).
--- So para teste no replay da v2, modo b: ./rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua <bag>
+-- Lua de mapeamento de TODO run ao vivo desde a Fase 6 (tests/rodar_simulacao.sh, voltas 1-3,
+-- antes da troca para localizacao pura). Replay: ./rodar_replay_localizacao.sh --modo b --lua fsds_cartographer_janela25.lua <bag>
 include "map_builder.lua"
 include "trajectory_builder.lua"
 
