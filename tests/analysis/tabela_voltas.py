@@ -183,10 +183,17 @@ def acrescentar_trajetoria(voltas: pd.DataFrame, carro: pd.DataFrame) -> pd.Data
 def acrescentar_modo(voltas: pd.DataFrame, carro: pd.DataFrame) -> pd.DataFrame:
     """EXPLORE nas voltas ate a da primeira troca para TRACK; TRACK nas seguintes.
 
-    A troca sai quando a trajetoria pre_lap1 fica pronta, ANTES de o referee fechar a
-    volta de exploracao; por isso nao se compara o t da troca com o fim da volta. O
-    mode_switch traz lap = voltas que o carro ja tinha fechado: a volta lap+1 e a que
-    terminou em EXPLORE. Log sem o campo: volta que acabou ate FOLGA_S depois da troca."""
+    O mode_switch traz lap = voltas que o carro ja tinha fechado quando trocou. Nao se
+    compara o t da troca com o fim da volta pelo referee: a troca pode sair um pouco
+    antes ou um pouco depois da linha. Tres casos (explore = volta <= max(lap, 1)):
+      - lap=0 (build pre_lap1, ANTES de cruzar a linha): so a volta 1 e EXPLORE.
+      - lap=1 (pre_lap1 nao disparou; build lap1, logo DEPOIS da linha): so a volta 1
+        e EXPLORE; a volta 2 ja e toda em TRACK (runs 20261210_010135 e 000019).
+      - lap>=2 (o build falhou e um retry deu certo depois): voltas 1..lap sao EXPLORE.
+    Limitacao: um retry que de certo no MEIO da volta N (lap=N-1) marca a volta N como
+    TRACK, embora o comeco dela tenha sido em EXPLORE. Inclui lap=1 vindo de um retry
+    (reason=retry no traj_build) no meio da volta 2, e nao do build lap1.
+    Log sem o campo lap: volta que acabou ate FOLGA_S depois da troca."""
     trocas = filtrar(carro, "mode_switch")
     if not trocas.empty and "to" in trocas.columns:
         trocas = trocas[trocas["to"] == "TRACK"]
@@ -195,7 +202,7 @@ def acrescentar_modo(voltas: pd.DataFrame, carro: pd.DataFrame) -> pd.DataFrame:
     troca = trocas.sort_values("t").iloc[0]
     lap = troca.get("lap")
     if lap is not None and pd.notna(lap):
-        explore = voltas["volta"] <= int(lap) + 1
+        explore = voltas["volta"] <= max(int(lap), 1)
     else:
         explore = voltas["t"] < troca["t"] + FOLGA_S
     return voltas.assign(modo=np.where(explore, "EXPLORE", "TRACK"))

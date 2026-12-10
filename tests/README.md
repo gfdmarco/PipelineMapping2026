@@ -49,6 +49,38 @@ python3 monitores/diag_check.py        # terminal 2
 
 Todos os itens precisam dar PASS. A tabela do que fazer em cada FAIL está no [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
 
+## `rodar_lote.sh`: vários mapas em sequência
+
+```bash
+./rodar_lote.sh [opções]
+```
+
+Para cada mapa, ele fecha o FSDS que estiver aberto, abre o FSDS direto na pista (sem passar pelo menu), espera o referee ter cones e sobe o `rodar_simulacao.sh --no-viewer --mapa <mapa>`. Quando o `fsdsBridge.jsonl` do run tiver N eventos `lap_summary`, ele encerra o run e passa ao próximo mapa. No fim, fecha o FSDS e roda o `analysis/tabela_voltas.py` com todos os runs. Não precisa abrir o FSDS antes.
+
+| Opção | O que faz |
+|---|---|
+| (nenhuma) | os 7 mapas (`TrainingMap`, `CompetitionMapTestday1` a `3`, `CompetitionMap1` a `3`), 10 voltas cada, com `--localizacao` |
+| `--voltas <n>` | voltas por mapa (padrão 10) |
+| `--mapas "<m1> <m2> ..."` | só esses mapas, nessa ordem. Ex.: `--voltas 2 --mapas "TrainingMap CompetitionMap1"` para um teste rápido |
+| `--params <yaml>` | repassado ao `rodar_simulacao.sh` |
+| `--sem-localizacao` | roda sem `--localizacao` (sem a troca da A10 v2) |
+| `--no-bag` | repassado ao `rodar_simulacao.sh` (sem rosbag) |
+| `--timeout-volta <s>` | desiste do mapa se passar esse tempo sem volta nova (padrão 240 s; a 1ª volta ganha +120 s pela subida e pela exploração) |
+| `--permitir-alterado` | roda mesmo com a árvore do git suja (só para teste) |
+| `CUSTOM_MAP_PATH=/abs/pista.csv` | variável de ambiente: acrescenta o `CustomMap` com essa pista (caminho absoluto) |
+
+A árvore do git precisa estar **limpa**: um lote com `codigo_alterado=true` não serve de baseline, então o script recusa antes de abrir o FSDS. Commite antes ou use `--permitir-alterado`.
+
+**Saída:** `../runs/lote_<data_hora>/`, com `resumo.tsv` (mapa, run, voltas, status, duração), `voltas.csv` (da `tabela_voltas.py`), `<mapa>.log` (saída do `rodar_simulacao.sh`) e `fsds_<mapa>.log`. Cada run continua na sua pasta em `../runs/<data_hora>/`. Status no `resumo.tsv`: `ok`, `timeout`, `run_morreu`, `run_nao_subiu` ou `fsds_nao_abriu`.
+
+**Encerrar no meio:** Ctrl+C no terminal do lote. Aqui ele é o jeito certo: o lote manda SIGTERM só para o `rodar_simulacao.sh`, cujo cleanup fecha o bag e a troca como ao fechar o viewer; os nós ficam em outra sessão e não recebem o sinal. Depois ele fecha o FSDS e monta a tabela com o que já rodou.
+
+Teste sem FSDS e sem ROS (FSDS e `rodar_simulacao.sh` falsos), da raiz do repositório:
+
+```bash
+python3 -m pytest tests/unitarios/test_rodar_lote.py
+```
+
 ## Runs para debug
 
 Os runs ficam nas Releases do GitHub, nas tags `runs-referencia` e `runs-recentes`: https://github.com/gfdmarco/mapping_cartographer/releases. Baixe o `.tar.gz` e extraia, a partir da raiz do repositório, com:
