@@ -148,8 +148,8 @@ parar_run() {   # SIGTERM so no rodar_simulacao.sh: o trap dele (EXIT INT TERM) 
     if kill -0 "$RUN_PID" 2>/dev/null; then
       echo "(run nao encerrou em 90 s, forcando)"
       kill -KILL -- -"$RUN_PID" 2>/dev/null
-      # o ros2 launch (e todos os nos, o rosbag inclusive) fica em outra sessao
-      # (setsid no rodar_simulacao.sh), fora do grupo acima: o PID dele esta no run
+      # o ros2 launch (e todos os nos, o rosbag inclusive) fica num grupo proprio
+      # (set -m no rodar_simulacao.sh), fora do grupo acima: o PID dele esta no run
       local lp; lp=$(cat "$RUN_DIR/LAUNCH_PID" 2>/dev/null)
       [[ "$lp" =~ ^[0-9]+$ ]] && kill -KILL -- -"$lp" 2>/dev/null
       # reserva: sem isto um rosbag sobrando ficaria gravando ate o fim do lote

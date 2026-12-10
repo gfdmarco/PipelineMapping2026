@@ -546,7 +546,7 @@ O script que roda **vários mapas do FSDS em sequência**, N voltas cada (padrã
 
 ### Launch files (sim.launch.py e slam.launch.py)
 
-Desde a Fase 6 (item 3), os nós do run ao vivo sobem por `ros2 launch mapping_simulacao sim.launch.py`, que inclui o `slam.launch.py` do `mapping_slam` (Cartographer + `troca_v2`). O `rodar_simulacao.sh` continua sendo a porta de entrada: ele confere o install, cria o run, chama o launch numa sessão própria (`setsid`) e faz o encerramento ordenado. Precisam do workspace compilado na raiz (`colcon build --symlink-install`). Regras do launch:
+Desde a Fase 6 (item 3), os nós do run ao vivo sobem por `ros2 launch mapping_simulacao sim.launch.py`, que inclui o `slam.launch.py` do `mapping_slam` (Cartographer + `troca_v2`). O `rodar_simulacao.sh` continua sendo a porta de entrada: ele confere o install, cria o run, chama o launch num grupo de processos próprio (`set -m`) e faz o encerramento ordenado. Precisam do workspace compilado na raiz (`colcon build --symlink-install`). Regras do launch:
 
 - **Nó essencial:** se a ponte, o `sbg_mock`, o `odom2d`, o `cloud_leveler`, uma TF estática, o Cartographer, o `troca_v2`, o rosbag ou o CarNode terminar, o launch inteiro encerra (`OnProcessExit` → `Shutdown`); o CarNode freia ao receber o SIGINT. O `loop_monitor` e o `viz_node` não são essenciais.
 - **Encadeamento:** o que sobe depois de outro processo (a pilha depois da INS, o `Shutdown` depois do `fim_troca`) não sobe se o launch já estiver encerrando.

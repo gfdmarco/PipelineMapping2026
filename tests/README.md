@@ -51,7 +51,7 @@ O launch também roda sozinho (`ros2 launch mapping_simulacao sim.launch.py --sh
 
 Feche a janela do **map_viewer**, espere o terminal mostrar `Logs em ...` e só depois feche o FSDS.
 
-O Ctrl+C também encerra direito: o launch roda em outra sessão, então o sinal chega só ao script, que faz a consulta final da trajetória 0 (`fim_troca`) antes de encerrar o launch. Com `--no-viewer`, é o jeito de encerrar. (Até a Fase 6 o Ctrl+C perdia essa consulta: pendência do `docs/BASELINE.md`, 07/12.)
+O Ctrl+C também encerra direito: o launch roda num grupo de processos próprio, então o sinal chega só ao script, que faz a consulta final da trajetória 0 (`fim_troca`) antes de encerrar o launch. Com `--no-viewer`, é o jeito de encerrar. (Até a Fase 6 o Ctrl+C perdia essa consulta: pendência do `docs/BASELINE.md`, 07/12.)
 
 ### Diagnóstico de 30 s
 

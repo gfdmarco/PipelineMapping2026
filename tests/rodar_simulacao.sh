@@ -268,15 +268,22 @@ trap 'cleanup; exit 143' TERM
 tf() { [ "$1" = 1 ] && echo true || echo false; }
 if [ $RUN_VIEWER = 1 ]; then echo "=== map_viewer: feche a janela para encerrar ==="
 else echo "=== rodando sem viewer: Ctrl+C para encerrar ==="; fi
-# setsid: o launch fica em outra sessao, entao o Ctrl+C do terminal so chega a este
-# script, que encerra na ordem certa (cleanup). Os logs do launch e dos nos vao para
-# <run>/ros_log/; o PID fica em LAUNCH_PID para o caminho forcado do rodar_lote.sh.
+# set -m: o launch nasce num grupo de processos proprio (pgid = LAUNCH_PID), fora do
+# grupo em primeiro plano do terminal: o Ctrl+C so chega a este script, que encerra
+# na ordem certa (cleanup). E sem set -m, um job em segundo plano de um script nasce
+# IGNORANDO o SIGINT, e o ros2 launch respeita isso: o kill -INT do cleanup nao o
+# encerraria (visto no lote de 10/12). Nao use setsid aqui: com set -m o job ja e
+# lider de grupo, o setsid faz fork e o $! deixa de ser o launch.
+# Os logs do launch e dos nos vao para <run>/ros_log/; o PID fica em LAUNCH_PID para
+# o caminho forcado do rodar_lote.sh.
 export ROS_LOG_DIR="$MAPPING_RUN_DIR/ros_log"
-setsid ros2 launch mapping_simulacao sim.launch.py \
+set -m
+ros2 launch mapping_simulacao sim.launch.py \
     mapping_root:="$M" run_dir:="$MAPPING_RUN_DIR" mapa:="$MAPA" params:="$PARAMS" \
     ins_error:="$INS_ERROR" carro:=$(tf $RUN_CAR) viewer:=$(tf $RUN_VIEWER) \
     gravar_bag:=$(tf $RUN_BAG) < /dev/null &
 LAUNCH_PID=$!
+set +m
 echo "$LAUNCH_PID" > "$MAPPING_RUN_DIR/LAUNCH_PID"
 vigia_a10 &
 VIGIA_PID=$!
