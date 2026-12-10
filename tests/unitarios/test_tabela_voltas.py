@@ -137,6 +137,60 @@ def test_fsds_build_da_proxima_volta_antes_do_referee(tmp_path):
     assert list(tab["aggr"][1:]) == [0.0, 0.25]
 
 
+def run_fsds_troca(pasta: Path, lap: int) -> Path:
+    """run_fsds com o carNode.jsonl trocado pelo caso de troca EXPLORE->TRACK com o
+    mode_switch trazendo esse lap (voltas do referee fecham em t=184, 268 e 329):
+      0: pre_lap1 + troca em t=183,1, antes da linha (igual ao run_fsds)
+      1: sem pre_lap1; build lap1 + troca em t=186, logo depois da linha (runs 010135/000019)
+      2: o build so da certo depois da volta 2; troca em t=270"""
+    run_fsds(pasta)
+    carro = [{"t": 100, "ev": "run_start", "commit": "abc1234", "codigo_alterado": False,
+              "mapa": "TrainingMap", "planner": PLANNER}]
+    if lap == 0:
+        carro += [
+            {"t": 183.0, "ev": "traj_build", "reason": "pre_lap1", "aggr": 0.0, "folga_min_m": 1.01},
+            {"t": 183.1, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK", "lap": 0},
+            {"t": 186, "ev": "traj_build", "reason": "lap1", "aggr": 0.0, "folga_min_m": 1.43},
+            {"t": 270, "ev": "traj_build", "reason": "lap2", "aggr": 0.25, "folga_min_m": 1.53},
+        ]
+    elif lap == 1:
+        carro += [
+            {"t": 186.0, "ev": "traj_build", "reason": "lap1", "aggr": 0.0, "folga_min_m": 1.46},
+            {"t": 186.01, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK", "lap": 1},
+            {"t": 187.9, "ev": "traj_build", "reason": "loop_closure", "aggr": 0.0, "folga_min_m": 1.42},
+            {"t": 270, "ev": "traj_build", "reason": "lap2", "aggr": 0.25, "folga_min_m": 1.54},
+        ]
+    else:
+        carro += [
+            {"t": 270.0, "ev": "traj_build", "reason": "lap2", "aggr": 0.0, "folga_min_m": 1.40},
+            {"t": 270.01, "ev": "mode_switch", "frm": "EXPLORE", "to": "TRACK", "lap": 2},
+        ]
+    escrever(pasta / "carNode.jsonl", carro)
+    return pasta
+
+
+def test_fsds_troca_lap0_pre_lap1(tmp_path):
+    tab = tv.processar_run(run_fsds_troca(tmp_path / "fsds", lap=0))
+    assert list(tab["modo"]) == ["EXPLORE", "TRACK", "TRACK"]
+    assert tab.iloc[1]["aggr"] == 0.0                 # primeira volta TRACK com aggr
+
+
+def test_fsds_troca_lap1_logo_depois_da_linha(tmp_path):
+    # antes da correcao a volta 2 saia EXPLORE (lap+1) e perdia o aggr 0.0
+    tab = tv.processar_run(run_fsds_troca(tmp_path / "fsds", lap=1))
+    assert list(tab["modo"]) == ["EXPLORE", "TRACK", "TRACK"]
+    assert tab.iloc[1]["aggr"] == 0.0
+    assert tab.iloc[1]["obs_folga_min"] == 1.42      # loop_closure, ultimo build antes do fim
+    assert pd.isna(tab.iloc[0]["aggr"])
+
+
+def test_fsds_troca_lap2_retry_tardio(tmp_path):
+    tab = tv.processar_run(run_fsds_troca(tmp_path / "fsds", lap=2))
+    assert list(tab["modo"]) == ["EXPLORE", "EXPLORE", "TRACK"]
+    assert tab.iloc[2]["aggr"] == 0.0
+    assert tab["aggr"][:2].isna().all()
+
+
 def test_fsds_modo_sem_lap_no_mode_switch_usa_tempo_com_folga(tmp_path):
     tab = tv.processar_run(run_fsds(tmp_path / "fsds", lap_no_switch=False))
     assert list(tab["modo"]) == ["EXPLORE", "TRACK", "TRACK"]
