@@ -53,6 +53,9 @@
       origin_alt: 600.0
       attitude_3d: true
       seed: -1
+      # GNSS bruto (/imu/nav_sat_fix)
+      gnss_hz: 5.0                  # Ellipse: saida do GNSS a 5 Hz (datasheet)
+      gnss_raw_noise_m: 0.3         # ruido branco extra da posicao bruta (hipotese)
       # Ellipse2-D, datasheet SBG (firmware v2.x, RMS, GNSS single point, terrestre)
       pos_sigma_h_m: 1.2
       pos_sigma_v_m: 1.5
@@ -68,3 +71,8 @@
       pos_smooth_v_s: 15.0
       att_tau_s: 30.0
       imu_bias_tau_s: 300.0
+      # modelo 'drift' (error_model: drift, o antigo bridge)
+      drift_speed_scale_err: 0.01
+      drift_speed_noise: 0.05
+      drift_gyro_bias_dps: 0.10
+      drift_gyro_noise_dps: 0.20

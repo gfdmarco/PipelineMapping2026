@@ -81,9 +81,6 @@ fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
-GNSS_HZ = 5.0            # Ellipse: saida do GNSS a 5 Hz (datasheet)
-GNSS_RAW_NOISE_M = 0.3   # ruido branco extra da posicao bruta do GNSS (hipotese)
-
 # Parametros com o MESMO nome e default do driver (config_store.cpp), para
 # o YAML do carro poder ser usado aqui sem mudar nada.
 DRIVER_PARAMS = {
@@ -111,6 +108,9 @@ MOCK_PARAMS = {
     'mock.origin_alt': 600.0,
     'mock.attitude_3d': True,           # roll/pitch reais na atitude (como o Ellipse); False = so yaw
     'mock.seed': -1,                    # -1 = aleatorio
+    # GNSS bruto (/imu/nav_sat_fix)
+    'mock.gnss_hz': 5.0,                # Ellipse: saida do GNSS a 5 Hz (datasheet)
+    'mock.gnss_raw_noise_m': 0.3,       # ruido branco extra da posicao bruta do GNSS (hipotese)
     # Ellipse2-D (datasheet, RMS, GNSS single point, terrestre)
     'mock.pos_sigma_h_m': 1.2,
     'mock.pos_sigma_v_m': 1.5,
@@ -328,16 +328,16 @@ class SbgMock(Node):
             set_v(m.twist.angular, gyro)
             self.pub_vel.publish(m)
 
-        if self.pub_fix is not None and self.nav_ok and time.monotonic() - self.last_fix_t >= 1.0 / GNSS_HZ:
+        if self.pub_fix is not None and self.nav_ok and time.monotonic() - self.last_fix_t >= 1.0 / self.p['gnss_hz']:
             self.last_fix_t = time.monotonic()
-            pr = p_e + self.rng.normal(0.0, GNSS_RAW_NOISE_M, 3) if self.model == 'ins' else p_e
+            pr = p_e + self.rng.normal(0.0, self.p['gnss_raw_noise_m'], 3) if self.model == 'ins' else p_e
             lat, lon, alt = M.enu_to_geodetic(*pr, self.p['origin_lat'], self.p['origin_lon'],
                                               self.p['origin_alt'])
             m = NavSatFix()
             m.header.stamp, m.header.frame_id = smsg, self.d['output.gps_frame_id']
             m.status.status, m.status.service = NavSatStatus.STATUS_FIX, NavSatStatus.SERVICE_GPS
             m.latitude, m.longitude, m.altitude = lat, lon, alt
-            sg = np.hypot(sig_pos, GNSS_RAW_NOISE_M)
+            sg = np.hypot(sig_pos, self.p['gnss_raw_noise_m'])
             m.position_covariance[0], m.position_covariance[4], m.position_covariance[8] = (
                 float(sg[0] ** 2), float(sg[1] ** 2), float(sg[2] ** 2))
             m.position_covariance_type = NavSatFix.COVARIANCE_TYPE_DIAGONAL_KNOWN
