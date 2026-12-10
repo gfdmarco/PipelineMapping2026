@@ -4,7 +4,7 @@ A v1 (`docs/registros/localizacao_v1.md`) usou duas execuções: a Fase A pausav
 
 Da v1 são reaproveitados, sem edição: `src/slam/config/fsds_cartographer_localization.lua`, `tests/replay/static_tf_replay.py` e as funções de pose do `fase_b_start.py`, que desde a Fase 6 ficam no `mapping_slam/pose_util.py` (sem `rosbag2_interfaces`, que não existe no Foxy). Também se reaproveita o `tests/replay/compare_runs.py`.
 
-Esta pasta é o pacote ROS 2 `mapping_slam` (Fase 6): os `.lua` em `config/` e o código em `mapping_slam/`. Os scripts de `tests/` rodam do código-fonte, pelo `PYTHONPATH` (`python3 -c "from mapping_slam.troca_v2 import main; main()"`).
+Esta pasta é o pacote ROS 2 `mapping_slam` (Fase 6): os `.lua` em `config/` e o código em `mapping_slam/`. No run ao vivo, o `troca_v2` e o Cartographer sobem pelo `launch/slam.launch.py`, incluído pelo `sim.launch.py` do `mapping_simulacao` (o `tests/rodar_simulacao.sh` chama esse launch). Os scripts de replay de `tests/` ainda rodam do código-fonte, pelo `PYTHONPATH` (`python3 -c "from mapping_slam.troca_v2 import main; main()"`). Sem `loc_config_dir`, o `troca_v2` usa `share/mapping_slam/config` (instalado pelo colcon) e, fora do índice do ament, `src/slam/config`.
 
 | Arquivo | O que faz |
 |---|---|

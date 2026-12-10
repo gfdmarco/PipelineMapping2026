@@ -67,8 +67,8 @@ Com a pista já carregada no FSDS:
 cd tests && ./rodar_simulacao.sh
 ```
 O CarNode dirige sozinho. Deixe completar 5 voltas e feche a janela do
-map_viewer, e tudo encerra. Só depois feche o FSDS. Evite o Ctrl+C: ele perde a
-consulta final da trajetória 0 (ver `tests/README.md`).
+map_viewer, e tudo encerra. Só depois feche o FSDS. O Ctrl+C no terminal do script
+também encerra na ordem certa (ver `tests/README.md`).
 
 **No map_viewer, durante a volta 1 (EXPLORE):**
 - vermelho (SLAM) colado no verde (real), com o cinza tracejado (odom) se afastando aos poucos

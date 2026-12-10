@@ -7,7 +7,7 @@ Mapeamento da Unicamp E-Racing Driverless: Cartographer 2D, mapa de cones e miss
 - `src/pipeline/autonomous_vehicle/`: pacote do carro (CarNode, `core.py`, `coneMapper`, `pathPlanning`, `globalPlanning`, `control`, `localMemory`, `odom2d`, `cloud_leveler`, `frames.py`).
 - `src/slam/` (pacote `mapping_slam`): `config/` com os 3 `.lua`; `mapping_slam/` com a troca para localização pura (A10 v2).
 - `src/simulacao/` (pacote `mapping_simulacao`): ponte com o FSDS (`main.py`) e INS simulada (`sbg_mock.py`). `telemetry.py` e `ground_filter.py` existem só no `autonomous_vehicle`: a simulação depende dele, nunca o contrário.
-- Os `tests/rodar_*.sh` rodam os 3 pacotes do código-fonte, pelo `PYTHONPATH` (`python3 -c "from <pacote>.<módulo> import main; main()"`), sem `colcon build`.
+- O `tests/rodar_simulacao.sh` (e o `rodar_lote.sh`) sobe os nós por `ros2 launch mapping_simulacao sim.launch.py` (inclui o `slam.launch.py` do `mapping_slam`) e precisa do workspace compilado na raiz (`colcon build --symlink-install`). Os `tests/rodar_replay*.sh` ainda rodam do código-fonte, pelo `PYTHONPATH` (`python3 -c "from <pacote>.<módulo> import main; main()"`).
 - `tests/`: `rodar_simulacao.sh`, `rodar_replay.sh`, `rodar_replay_localizacao.sh` e as pastas `monitores/`, `replay/`, `analysis/`, `offline/`, `sim2d/`, `unitarios/`. Como rodar: `tests/README.md`.
 - `docs/`: `BASELINE.md` (números e runs), `GLOSSARIO.md` (termos e siglas), `INTERFACES.md` (contrato dos cones), `TESTE_FSDS.md`, `registros/`. O histórico não é reescrito.
 - `runs/`: saída dos runs, fora do git. Não editar.

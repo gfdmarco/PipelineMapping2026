@@ -2,6 +2,16 @@
 
 Todos os comandos partem desta pasta (`tests/`). Os scripts acham a raiz do projeto sozinhos (`.mapping_root` ou `MAPPING_ROOT`) e o `mapping_engine` em `../mapping_engine` (ou em `MAPPING_ENGINE_DIR`). Eles carregam o ROS 2 Humble se ele ainda não estiver carregado.
 
+O `rodar_simulacao.sh` (e, por ele, o `rodar_lote.sh`) sobe os nós pelo launch, a partir do workspace compilado na raiz (Fase 6, item 3). Compile uma vez, e de novo só quando mudar `setup.py` ou `package.xml` ou criar arquivo novo:
+
+```bash
+cd ..   # raiz do mapping_cartographer
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install
+```
+
+Com `--symlink-install` o install aponta para o `src/` e uma edição vale sem recompilar. Sem ele, o script recusa rodar com o install desatualizado (o run gravaria o commit do `src/` e rodaria outro código). Os scripts de replay (`rodar_replay*.sh`) ainda rodam do código-fonte, pelo `PYTHONPATH`.
+
 Termos e siglas (replay, lote, `voltas.csv`, `err_map`, T2, modo b...): [`docs/GLOSSARIO.md`](../docs/GLOSSARIO.md).
 
 Validação de uma mudança: os testes T0 a T4 (definições, comandos e critérios) estão em [`docs/TESTES.md`](../docs/TESTES.md).
@@ -17,7 +27,9 @@ Validação de uma mudança: os testes T0 a T4 (definições, comandos e critér
 ./rodar_simulacao.sh [opções]
 ```
 
-Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link→imu_link`, a ponte com o FSDS (`src/simulacao/mapping_simulacao/main.py`), a INS simulada (`sbg_mock.py`), espera a INS alinhar (até 60 s), sobe `odom2d`, `cloud_leveler`, o Cartographer, o `ros2 bag record`, o `loop_monitor`, o `viz_node`, o CarNode e o `map_viewer`. Antes de começar, ele encerra os processos que sobraram de um run anterior.
+Ele valida as opções, confere o install, encerra os processos que sobraram de um run anterior, cria o run e chama `ros2 launch mapping_simulacao sim.launch.py` (`src/simulacao/launch/`). O launch sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link→imu_link`, a ponte com o FSDS (`fsds_bridge`), a INS simulada (`sbg_mock`), espera a INS alinhar (`esperar_topico`, até 60 s), sobe `odom2d`, `cloud_leveler`, o Cartographer e o `troca_v2` (`slam.launch.py`, do `mapping_slam`), o `ros2 bag record`, o `loop_monitor`, o `viz_node`, o CarNode e o `map_viewer`. Se um nó essencial terminar (ponte, `sbg_mock`, `odom2d`, `cloud_leveler`, TFs, Cartographer, `troca_v2`, rosbag ou CarNode), o launch inteiro encerra e o CarNode freia.
+
+O launch também roda sozinho (`ros2 launch mapping_simulacao sim.launch.py --show-args` lista os argumentos: `mapa`, `params`, `ins_error`, `carro`, `viewer`, `gravar_bag`, `monitores`, os `.lua`...). Avulso, ele mesmo cria o run, mas não confere o install nem faz o encerramento ordenado no Ctrl+C.
 
 | Opção | O que faz |
 |---|---|
@@ -33,13 +45,13 @@ Ele sobe, nesta ordem: as TFs estáticas `base_link→lidar_link` e `base_link�
 
 `ODOM_MODE` ainda é aceito no lugar de `INS_ERROR`. Exemplo: `INS_ERROR=gt ./rodar_simulacao.sh --no-bag`.
 
-**Saída:** `../runs/<data_hora>/`, com os `.jsonl` (`carNode`, `fsdsBridge`, `sbgMock`, `loopMonitor`), os `.log` de cada nó, a cópia do `.lua` e do `sbg_mock.yaml` usados e o bag em `bag/`. O caminho do run atual fica em `../runs/CURRENT`. O que cada arquivo tem está no fim do [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
+**Saída:** `../runs/<data_hora>/`, com os `.jsonl` (`carNode`, `fsdsBridge`, `sbgMock`, `loopMonitor`), os `.log` de cada nó (symlinks para os logs do launch em `ros_log/`, com cada linha prefixada por `[<nó>-<N>] `), a cópia dos `.lua`, do `sbg_mock.yaml` e do YAML do planejador usados, o bag em `bag/` e o `LAUNCH_PID`. O caminho do run atual fica em `../runs/CURRENT`. O que cada arquivo tem está no fim do [`docs/TESTE_FSDS.md`](../docs/TESTE_FSDS.md).
 
 ### Encerrar
 
 Feche a janela do **map_viewer**, espere o terminal mostrar `Logs em ...` e só depois feche o FSDS.
 
-Evite o Ctrl+C: o Cartographer e a troca recebem o sinal direto e a consulta final da trajetória 0 se perde (pendência registrada no `docs/BASELINE.md`, 07/12). Com `--no-viewer`, o Ctrl+C é o único jeito de encerrar.
+O Ctrl+C também encerra direito: o launch roda em outra sessão, então o sinal chega só ao script, que faz a consulta final da trajetória 0 (`fim_troca`) antes de encerrar o launch. Com `--no-viewer`, é o jeito de encerrar. (Até a Fase 6 o Ctrl+C perdia essa consulta: pendência do `docs/BASELINE.md`, 07/12.)
 
 ### Diagnóstico de 30 s
 
@@ -157,10 +169,13 @@ python3 unitarios/test_contrato_offline.py --alvo novo
 | `ECONNREFUSED` e `Retry connection over the limit` na ponte | O FSDS não estava aberto ou a pista ainda não tinha carregado. Encerre, espere a pista carregar e rode de novo |
 | `ERRO: .../mapping_engine/... nao encontrado` | O `mapping_engine` não está ao lado desta pasta. Clone-o lá ou defina `MAPPING_ENGINE_DIR` |
 | `ERRO: --localizacao nao existe mais` | A troca para localização pura agora é o padrão: rode sem a opção |
-| `ERRO: a localizacao pura (A10 v2) precisa de ...` | Falta um arquivo de `src/slam/mapping_slam` ou de `src/slam/config` |
+| `ERRO: .../install/setup.bash nao encontrado` | O workspace não foi compilado: `colcon build --symlink-install` na raiz |
+| `ERRO: o install nao bate com o codigo-fonte` | O install é de outro código (compilado sem `--symlink-install`, ou arquivo novo). Rode `colcon build --symlink-install` na raiz |
+| `<nó> terminou (codigo N): encerrando o launch` | Um nó essencial morreu e o run encerrou. Veja `<nó>.log` no run |
 | `AVISO: /imu/odometry nao apareceu em 60 s` | A INS simulada não alinhou. Veja `runs/<data_hora>/sbg_mock.log` |
 | `[EV ins_stale]` e o carro freado nos primeiros segundos | Normal: a INS leva 5 s para alinhar (`nav_position_delay_s`) |
 | Duas trajetórias no viewer (a "teia de aranha") | Sobrou um `cartographer_node` de outro run. O script encerra as sobras ao começar. Confira com `pgrep -af cartographer_node` |
-| `ERRO A10: ...` | A troca falhou e o script freou o carro. Veja `troca_v2.log` e `eventos_v2.jsonl` no run |
+| `ERRO A10: ...` | A troca falhou: o script freou o carro e o launch encerrou o run. Veja `troca_v2.log` e `eventos_v2.jsonl` no run |
+| `troca_v2 terminou (codigo N): encerrando o launch` | O `troca_v2` morreu (sem ele o Cartographer fica sem dados): o run encerra e o CarNode freia. Veja `troca_v2.log` |
 | `local_memory_s:=0` rejeitado | O Humble não aceita o inteiro: use `local_memory_s:=0.0` |
 | `ERRO: bag nao encontrado em ...` no replay | Copie o run de referência para `../runs/` ou passe a pasta do bag |

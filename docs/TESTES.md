@@ -62,7 +62,7 @@ O replay não sobe o CarNode nem o `rodar_simulacao.sh`. Ele só roda o Cartogra
 | 1 | TrainingMap | `./rodar_simulacao.sh` |
 | 2 | CompetitionMap1 | `./rodar_simulacao.sh` |
 
-Abra o FSDS na pista e espere ela carregar antes de cada run. Para registrar o nome do mapa no `run_start`, acrescente `--mapa <nome>` (nomes válidos no `tests/README.md`). Deixe completar 5 voltas e encerre fechando a janela do map_viewer (evite o Ctrl+C).
+Abra o FSDS na pista e espere ela carregar antes de cada run. Para registrar o nome do mapa no `run_start`, acrescente `--mapa <nome>` (nomes válidos no `tests/README.md`). Deixe completar 5 voltas e encerre fechando a janela do map_viewer. O workspace precisa estar compilado (`colcon build --symlink-install` na raiz; ver `tests/README.md`).
 
 **Passa se, nos dois:**
 - completa as 5 voltas e entra em TRACK;
@@ -70,9 +70,10 @@ Abra o FSDS na pista e espere ela carregar antes de cada run. Para registrar o n
 - mapa final com 0 duplicados e RMSE de até 0,17 m (`python3 replay/refaz_mapa.py --snapshot 5 --live <run>`);
 - até 14 cones derrubados (os runs de 08/12 com todas as voltas ficaram entre 4 e 14);
 - o bag abre com `ros2 bag info`;
+- `FINAL_DONE` na pasta do run (a consulta final da trajetória 0 rodou no encerramento);
 - depois de encerrar, isto não mostra nada:
   ```bash
-  pgrep -af "cartographer_node|autonomous_vehicle|mapping_simulacao|mapping_slam|simulacao/|monitores/|troca_v2|static_transform"
+  pgrep -af "ros2 launch|cartographer_node|lib/autonomous_vehicle|lib/mapping_simulacao|lib/mapping_slam|monitores/|static_transform|ros2 bag record"
   ```
 
 Os números de referência (faixa de cones derrubados e RMSE) vêm dos runs de 08/12, todos com a troca para localização pura, o mesmo comportamento padrão de hoje.
