@@ -13,6 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', glob('config/*.lua')),
+        ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -24,6 +25,8 @@ setup(
         'console_scripts': [
             'troca_v2=mapping_slam.troca_v2:main',
             'fase_b_start=mapping_slam.fase_b_start:main',
+            'esperar_topico=mapping_slam.esperas:main_esperar_topico',
+            'fim_troca=mapping_slam.esperas:main_fim_troca',
         ],
     },
 )

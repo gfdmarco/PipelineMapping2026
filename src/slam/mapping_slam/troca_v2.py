@@ -98,7 +98,24 @@ from mapping_slam.svc_util_mt import StepError, call, call_once, wait_until
 # (o fase_b_start puxa o rosbag2_interfaces, que nao existe no Foxy)
 from mapping_slam.pose_util import pose_compose, pose_inverse, pose_msg_to_arrays
 
-HERE = os.path.dirname(os.path.abspath(__file__))   # padrao do loc_config_dir: ../config
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _config_dir_padrao():
+    """Padrao do loc_config_dir: share/mapping_slam/config (instalado pelo colcon).
+    Rodando do codigo-fonte sem o pacote no indice do ament: src/slam/config, ao
+    lado deste arquivo. O dirname(HERE)/config de antes, instalado sem symlink,
+    caia no site-packages, onde nao ha .lua."""
+    try:
+        from ament_index_python.packages import (PackageNotFoundError,
+                                                 get_package_share_directory)
+    except ImportError:
+        return os.path.join(os.path.dirname(HERE), 'config')
+    try:
+        return os.path.join(get_package_share_directory('mapping_slam'), 'config')
+    except PackageNotFoundError:
+        return os.path.join(os.path.dirname(HERE), 'config')
+
 
 STEP_TIMEOUT_S = 20.0
 FROZEN_POLL_TIMEOUT_S = 0.5     # cada /get_trajectory_states do laco do modo a
@@ -153,7 +170,7 @@ class Troca(Node):
         p = self.declare_parameter
         p('modo', '')
         p('out_dir', '')
-        p('loc_config_dir', os.path.join(os.path.dirname(HERE), 'config'))
+        p('loc_config_dir', _config_dir_padrao())
         p('loc_config_basename', 'fsds_cartographer_localization.lua')
         p('far_m', 50.0)
         p('near_m', 5.0)
