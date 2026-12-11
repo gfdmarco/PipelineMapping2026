@@ -1,0 +1,13 @@
+# Parametros do cloud_leveler (cloud_leveler.py): nivela a nuvem do LiDAR pelo
+# plano do chao antes do Cartographer. Carregado pelo sim.launch.py e pelo
+# replay.launch.py (mapping_simulacao), que passam o in_topic por cima. Os
+# padroes no codigo sao estes mesmos valores: sem o YAML nada muda.
+# Double sempre com ponto decimal (0.0, nao 0): o Humble recusa inteiro em double.
+cloud_leveler:
+  ros__parameters:
+    # m: altura do LiDAR acima do chao. FSDS: Lidar1 do settings.json (z = 0.55).
+    # Carro: MEDIR. O mesmo valor esta na TF estatica base_link->lidar_link do
+    # launch e no lidar_z do fsds_bridge.yaml: mudar um sem os outros desalinha.
+    lidar_z: 0.55
+    # m: > 0 descarta pontos alem disso (distancia horizontal) antes do ajuste; 0.0 = todos
+    max_range: 0.0

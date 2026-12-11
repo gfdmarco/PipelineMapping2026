@@ -24,7 +24,7 @@
 #                            parametro 'mapa' do CarNode). Validos: TrainingMap,
 #                            CompetitionMapTestday1..3, CompetitionMap1..3, CustomMap.
 #                            Sem --mapa: desconhecido
-#   ./rodar_simulacao.sh --params <yaml> -> parametros do planejador (planner.*) do CarNode
+#   ./rodar_simulacao.sh --params <yaml> -> parametros do CarNode (planner.* e os de ajuste do no)
 #                            (padrao: src/pipeline/autonomous_vehicle/config/planner_sim.yaml;
 #                            copiado para o run). Lidos so na subida do CarNode
 #   INS_ERROR=gt ./rodar_simulacao.sh    -> INS perfeita (depuracao)
@@ -48,7 +48,7 @@ INS_ERROR=${INS_ERROR:-${ODOM_MODE:-ins}}
 PIPE="$M/src/pipeline/autonomous_vehicle"
 
 RUN_CAR=1; RUN_VIEWER=1; RUN_BAG=1
-PARAMS="$PIPE/config/planner_sim.yaml"   # parametros planner.* do CarNode
+PARAMS="$PIPE/config/planner_sim.yaml"   # parametros do CarNode (planner.* e os do no)
 MAPA="desconhecido"; MAPA_DADO=0
 MAPAS_VALIDOS="TrainingMap CompetitionMapTestday1 CompetitionMapTestday2 CompetitionMapTestday3 CompetitionMap1 CompetitionMap2 CompetitionMap3 CustomMap"
 uso() {     # o bloco "Uso:" do cabecalho deste script

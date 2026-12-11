@@ -42,6 +42,9 @@ Contrato /lidar_node/cones (Percepcao -> Mapeamento), geometry_msgs/PoseArray:
     cones_timeout_s          (0.5) sem cones novos por mais que isso -> freia
     ins_odom_topic           (/imu/odometry) odometria da INS (sbg_ros2_driver)
     ins_timeout_s            (0.2) sem INS por mais que isso -> freia
+    track_control_hz, track_stale_s, reproject_min_move_m, reproject_after_freeze_s,
+    cones_age_max_s, cones_class_tol   ver as constantes em maiusculas abaixo
+    Todos com o valor em config/planner_sim.yaml (o padrao no codigo e o mesmo).
 """
 import dataclasses
 import os
@@ -90,7 +93,9 @@ fsds_lib_path = os.path.join(ENGINE, "fsds_python")
 sys.path.insert(0, fsds_lib_path)
 import fsds  # noqa: E402
 
-TRACK_CONTROL_HZ = 20        # laco de controle do TRACK (nao espera os cones)
+# Padroes dos parametros ROS de mesmo nome em minusculas (config/planner_sim.yaml);
+# o no usa o valor do parametro, nunca a constante direto.
+TRACK_CONTROL_HZ = 20.0      # Hz: laco de controle do TRACK (nao espera os cones)
 REPROJECT_MIN_MOVE = 0.3     # m: correcao do SLAM menor que isso nao refaz o mapa
 REPROJECT_AFTER_FREEZE_S = 10.0  # s: reproject forcado depois do congelamento (cobre a
                                  # troca para localizacao e a otimizacao final do finish)
@@ -100,13 +105,13 @@ BUILD_MIN_AGE_S = 0.3        # s: idade minima do pedido de build (o pedido de r
                              # da volta e registrado logo depois, no _publish_events)
 BUILD_WAIT_REPROJECT_S = 5.0 # s: espera maxima por um reproject devido antes de montar
 BUILD_RETRY_S = 2.0          # s: espera depois de uma excecao no buildTrajectory
-TRACK_STALE_S = 2.0          # s sem cones no TRACK antes do watchdog frear
+TRACK_STALE_S = 2.0          # s sem cones no TRACK antes do watchdog frear (parametro)
 DEBUG_MAP_PERIOD_S = 5.0     # DEBUG reproject: print periodico do mapa no terminal (0 = desliga)
 CONES_VALID_CLASSES = (0, 1, 2, 3)  # 0 azul, 1 amarelo, 2 laranja grande, 3 laranja pequeno
 CONES_STATS_PERIOD_S = 5.0   # s: janela da telemetria 'cones_contrato'
-CONES_AGE_MAX_S = 0.5        # s: idade (chegada - carimbo) acima disso -> aviso
-CONES_CLASS_TOL = 0.05       # |z - rint(z)| acima disso -> cor invalida (z nao e um codigo:
-                             # no eixo optico z seria distancia, e 2,9 m viraria laranja)
+CONES_AGE_MAX_S = 0.5        # s: idade (chegada - carimbo) acima disso -> aviso (parametro)
+CONES_CLASS_TOL = 0.05       # |z - rint(z)| acima disso -> cor invalida (parametro; z nao e
+                             # um codigo: no eixo optico z seria distancia, e 2,9 m viraria laranja)
 
 
 def _env_bool(nome):
@@ -138,6 +143,13 @@ class CarNode(Node):
         p('local_memory_s', 5.0)
         # nome do mapa do FSDS (rodar_simulacao.sh --mapa); gravado a partir do PR 1C
         p('mapa', 'desconhecido')
+        # constantes de ajuste (padrao = a constante do modulo, ver acima)
+        p('track_control_hz', TRACK_CONTROL_HZ)
+        p('track_stale_s', TRACK_STALE_S)
+        p('reproject_min_move_m', REPROJECT_MIN_MOVE)
+        p('reproject_after_freeze_s', REPROJECT_AFTER_FREEZE_S)
+        p('cones_age_max_s', CONES_AGE_MAX_S)
+        p('cones_class_tol', CONES_CLASS_TOL)
         # planejador global: 'planner.<campo>' do PlannerParams (YAML em
         # config/planner_sim.yaml). Padrao = o do dataclass, entao sem YAML nada muda.
         for f in dataclasses.fields(PlannerParams):
@@ -167,6 +179,12 @@ class CarNode(Node):
             planner_params=planner_params)
         self.cones_timeout = g('cones_timeout_s')
         self.ins_timeout = g('ins_timeout_s')
+        self.track_control_hz = float(g('track_control_hz'))
+        self.track_stale_s = float(g('track_stale_s'))
+        self.reproject_min_move = float(g('reproject_min_move_m'))
+        self.reproject_after_freeze_s = float(g('reproject_after_freeze_s'))
+        self.cones_age_max_s = float(g('cones_age_max_s'))
+        self.cones_class_tol = float(g('cones_class_tol'))
 
         try:
             self.client = fsds.FSDSClient()
@@ -206,10 +224,10 @@ class CarNode(Node):
 
         self.create_timer(0.1, self._watchdog)
         # TRACK: rota = trajetoria global + pose (TF), nao depende da percepcao
-        # (~4 Hz). Um timer proprio comanda o carro a TRACK_CONTROL_HZ.
+        # (~4 Hz). Um timer proprio comanda o carro a track_control_hz.
         self.mission.track_timer = True
         self.last_ctl_time = None
-        self.create_timer(1.0 / TRACK_CONTROL_HZ, self._track_control)
+        self.create_timer(1.0 / self.track_control_hz, self._track_control)
         self.create_timer(1.0, self._publish_map)
         self.tele.event("run_start", cones_topic=g('cones_topic'),
                         min_distance=g('min_distance_traveled_m'),
@@ -331,10 +349,10 @@ class CarNode(Node):
             a = np.asarray(self.cs_ages)
             ev.update(idade_med_s=float(np.median(a)), idade_max_s=float(a.max()),
                       idade_min_s=float(a.min()), n_idade_neg=int((a < 0).sum()),
-                      n_idade_gt_0_5=int((a > CONES_AGE_MAX_S).sum()))
+                      n_idade_gt_0_5=int((a > self.cones_age_max_s).sum()))
             if ev["n_idade_neg"] or ev["n_idade_gt_0_5"]:
                 self.get_logger().warning(
-                    f"cones: idade do carimbo fora de [0, {CONES_AGE_MAX_S}] s em "
+                    f"cones: idade do carimbo fora de [0, {self.cones_age_max_s}] s em "
                     f"{ev['n_idade_neg'] + ev['n_idade_gt_0_5']}/{len(a)} msgs "
                     f"(min {ev['idade_min_s']:.3f}, mediana {ev['idade_med_s']:.3f}, "
                     f"max {ev['idade_max_s']:.3f} s): atraso no pipeline (Percepcao ou CarNode) "
@@ -355,7 +373,7 @@ class CarNode(Node):
         # fora de 0..3 ou longe de um inteiro: descarta (o np.clip do ConeMapper
         # trocaria a cor)
         cls = np.rint(raw[:, 2]) + 0.0          # + 0.0: -0.0 -> 0.0, como o round()
-        ok = np.isin(cls, CONES_VALID_CLASSES) & (np.abs(raw[:, 2] - cls) <= CONES_CLASS_TOL)
+        ok = np.isin(cls, CONES_VALID_CLASSES) & (np.abs(raw[:, 2] - cls) <= self.cones_class_tol)
         xyc = np.c_[raw[ok, :2], cls[ok]] if ok.any() else np.empty((0, 3))
         n_nf, n_cls = int((~fin).sum()), int((~ok).sum())
         self.cs["n_msgs"] += 1
@@ -414,7 +432,7 @@ class CarNode(Node):
         self._publish_events()
 
     def _track_control(self):
-        """Controle a TRACK_CONTROL_HZ no TRACK: pose da TF + trajetoria global."""
+        """Controle a track_control_hz no TRACK: pose da TF + trajetoria global."""
         # no TRACK a rota nao depende dos cones: so pose (TF) + trajetoria
         if self.mission.mode != 'TRACK':
             self.last_ctl_time = None
@@ -451,7 +469,7 @@ class CarNode(Node):
             self.tele.periodic("cones_stale", 1.0, age_s=age, mode=self.mission.mode)
             # no TRACK o controle segue pela pose; so freia se a percepcao
             # sumiu de vez (bridge caiu -> a odometria/TF tambem para)
-            if self.mission.mode == 'TRACK' and age < TRACK_STALE_S:
+            if self.mission.mode == 'TRACK' and age < self.track_stale_s:
                 return
             if self.controlEnabled:
                 self.client.setCarControls(fsds.CarControls(throttle=0.0, steering=0.0, brake=0.5))
@@ -466,7 +484,7 @@ class CarNode(Node):
             self.lap_pub.publish(Bool(data=True))
         if not self.freeze_seen and m.frozen_at_lap is not None:
             self.freeze_seen = True
-            self._request_reproject("pos_congelamento", delay_s=REPROJECT_AFTER_FREEZE_S)
+            self._request_reproject("pos_congelamento", delay_s=self.reproject_after_freeze_s)
         if m.trajectory is not None and m.trajectory is not self.published_traj:
             self.published_traj = m.trajectory
             path = Path()
@@ -599,17 +617,17 @@ class CarNode(Node):
         self.last_nodes = (t, x, y)
 
         forced = self._due_requests()
-        if moved <= REPROJECT_MIN_MOVE and not forced:   # UMA correcao, nao uma por no
+        if moved <= self.reproject_min_move and not forced:   # UMA correcao, nao uma por no
             return
         if not self.detections:
             return              # o mapa refeito ficaria vazio; o pedido fica para a proxima
-        mov = moved > REPROJECT_MIN_MOVE or "movimento" in forced
+        mov = moved > self.reproject_min_move or "movimento" in forced
         motivo = "+".join((["movimento"] if mov else []) +
                           sorted(k for k in forced if k != "movimento"))
         try:
             self._reproject(t, x, y, yaw, moved, motivo)
         except Exception as e:  # o CarNode nao pode cair por isso; o pedido fica
-            if moved > REPROJECT_MIN_MOVE:
+            if moved > self.reproject_min_move:
                 # o last_nodes ja foi atualizado: sem isso a correcao se perderia
                 self._request_reproject("movimento")
             self._reproject_failed(motivo, e)

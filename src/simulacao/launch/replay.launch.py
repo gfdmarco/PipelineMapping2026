@@ -54,6 +54,17 @@ PLAY_TOPICS = ['/fsdsLidar3D', '/imu/odometry', '/imu/data', '/imu/velocity', '/
 ESPERA_S = '20'
 
 
+def _config(pacote, arquivo):
+    return os.path.join(get_package_share_directory(pacote), 'config', arquivo)
+
+
+def _yamls_dos_nos():
+    """YAML de cada no que o replay sobe (Fase 6, item 4): passados e copiados para o run."""
+    return [_config('autonomous_vehicle', 'odom2d.yaml'),
+            _config('autonomous_vehicle', 'cloud_leveler.yaml'),
+            _config('mapping_slam', 'troca_v2.yaml')]
+
+
 def _preparar(context):
     lc = context.launch_configurations
     bag = os.path.realpath(lc['bag']) if lc.get('bag') else ''
@@ -68,7 +79,7 @@ def _preparar(context):
             os.path.basename(os.path.dirname(bag)),
             datetime.datetime.now().strftime('%Y%m%d_%H%M%S'), lua))
     arquivos = [os.path.join(lc['config_dir'], lc['map_lua']),
-                os.path.join(lc['config_dir'], lc['loc_lua'])]
+                os.path.join(lc['config_dir'], lc['loc_lua'])] + _yamls_dos_nos()
     return preparar_run(context, arquivos) + [
         LogInfo(msg='=== replay de %s, taxa %s, lua de mapeamento %s ===' % (
             bag, lc['taxa'], lc['map_lua']))]
@@ -111,10 +122,13 @@ def generate_launch_description():
         + ['-p', ['bag_dir:=', cfg('bag')]],
         name='static_tf_replay', output='own_log')
     odom2d = Node(package='autonomous_vehicle', executable='odom2d', exec_name='odom2d',
-                  parameters=[sim_time], output='own_log')
+                  parameters=[_config('autonomous_vehicle', 'odom2d.yaml'), sim_time],
+                  output='own_log')
+    # lidar_z so do YAML (um valor inline passaria por cima dele em silencio)
     cloud_leveler = Node(package='autonomous_vehicle', executable='cloud_leveler',
                          exec_name='cloud_leveler',
-                         parameters=[{'in_topic': 'fsdsLidar3D', 'lidar_z': 0.55, 'use_sim_time': True}],
+                         parameters=[_config('autonomous_vehicle', 'cloud_leveler.yaml'),
+                                     {'in_topic': 'fsdsLidar3D', 'use_sim_time': True}],
                          output='own_log')
     slam = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(share('mapping_slam'), 'launch', 'slam.launch.py')),

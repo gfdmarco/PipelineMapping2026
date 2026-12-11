@@ -49,6 +49,18 @@ BAG_TOPICS = ['fsdsLidar3D', '/mapping/points_level', '/mapping/odom_2d', '/imu/
               '/gt/odom', '/gt/cones', '/lidar_node/cones', 'fsdsCones', '/tf_static']
 
 
+def _config(pacote, arquivo):
+    return os.path.join(get_package_share_directory(pacote), 'config', arquivo)
+
+
+def _yamls_dos_nos():
+    """YAML de cada no (Fase 6, item 4): passados aos nos e copiados para o run."""
+    return [_config('autonomous_vehicle', 'odom2d.yaml'),
+            _config('autonomous_vehicle', 'cloud_leveler.yaml'),
+            _config('mapping_slam', 'troca_v2.yaml'),
+            _config('mapping_simulacao', 'fsds_bridge.yaml')]
+
+
 def _verdade(valor):
     return str(valor).strip().lower() in ('true', '1', 'yes', 'on')
 
@@ -57,7 +69,7 @@ def _preparar(context):
     lc = context.launch_configurations
     arquivos = [os.path.join(lc['config_dir'], lc['map_lua']),
                 os.path.join(lc['config_dir'], lc['loc_lua']),
-                lc['sbg_params']]
+                lc['sbg_params']] + _yamls_dos_nos()
     if _verdade(lc['carro']):
         arquivos.append(lc['params'])
     return preparar_run(context, arquivos)
@@ -77,7 +89,7 @@ def generate_launch_description():
                               description='nome do mapa aberto no FSDS (parametro mapa do CarNode)'),
         DeclareLaunchArgument('params',
                               default_value=os.path.join(share('autonomous_vehicle'), 'config', 'planner_sim.yaml'),
-                              description='YAML com os planner.* do CarNode'),
+                              description='YAML do CarNode (planner.* e os parametros de ajuste do no)'),
         DeclareLaunchArgument('sbg_params',
                               default_value=os.path.join(share('mapping_simulacao'), 'config', 'sbg_mock.yaml'),
                               description='YAML do sbg_mock (o mesmo formato do driver do SBG)'),
@@ -108,7 +120,7 @@ def generate_launch_description():
         package='tf2_ros', executable='static_transform_publisher', exec_name='tf_imu',
         arguments=['0', '0', '0', '0', '0', '0', 'base_link', 'imu_link'], output='own_log')
     bridge = Node(package='mapping_simulacao', executable='fsds_bridge', exec_name='bridge',
-                  output='full')
+                  parameters=[_config('mapping_simulacao', 'fsds_bridge.yaml')], output='full')
     sbg_mock = Node(package='mapping_simulacao', executable='sbg_mock', exec_name='sbg_mock',
                     parameters=[cfg('sbg_params'), {'mock.error_model': cfg('ins_error')}],
                     output='full')
@@ -120,18 +132,22 @@ def generate_launch_description():
     # a variacao de roll/pitch da INS fazia o Cartographer 2D inclinar a nuvem
     # (run 20261023_111513): odometria 2D, so yaw, z=0
     odom2d = Node(package='autonomous_vehicle', executable='odom2d', exec_name='odom2d',
-                  output='own_log')
-    # a ponte publica a nuvem CRUA em fsdsLidar3D (como um LiDAR real)
+                  parameters=[_config('autonomous_vehicle', 'odom2d.yaml')], output='own_log')
+    # a ponte publica a nuvem CRUA em fsdsLidar3D (como um LiDAR real). O lidar_z
+    # vem so do YAML: um valor inline aqui passaria por cima dele em silencio.
     cloud_leveler = Node(package='autonomous_vehicle', executable='cloud_leveler',
                          exec_name='cloud_leveler',
-                         parameters=[{'in_topic': 'fsdsLidar3D', 'lidar_z': 0.55}],
+                         parameters=[_config('autonomous_vehicle', 'cloud_leveler.yaml'),
+                                     {'in_topic': 'fsdsLidar3D'}],
                          output='own_log')
     slam = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(share('mapping_slam'), 'launch', 'slam.launch.py')),
         launch_arguments={
             'config_dir': cfg('config_dir'), 'map_lua': cfg('map_lua'), 'loc_lua': cfg('loc_lua'),
             'use_sim_time': 'false', 'run_dir': run_dir, 'ao_vivo': 'true', 'troca_max_s': '1.0',
-            # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos
+            # sem CarNode nao ha /mapping/lap_closed: a troca decide so pelos cruzamentos.
+            # O 3 tem que andar junto com o freeze_after_laps do CarNode
+            # (planner_sim.yaml) e o n_laps do troca_v2.yaml (mapping_slam)
             'esperar_voltas_carnode': PythonExpression(
                 ["'3' if '", cfg('carro'), "'.strip().lower() in ('true', '1', 'yes', 'on') else '0'"]),
         }.items())

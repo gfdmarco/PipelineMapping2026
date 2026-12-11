@@ -220,10 +220,11 @@ restart_carto() {
 echo "=== odom_tf_replay / odom2d / cloud_leveler / static_tf_replay ==="
 python3 "$REPLAY_DIR/odom_tf_replay.py" --ros-args -p use_sim_time:=true \
     > "$OUT/odom_tf_replay.log" 2>&1 &
+# mesmos YAML do run ao vivo (config/ de cada pacote, no codigo-fonte)
 PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.odom2d import main; main()" \
-    --ros-args -p use_sim_time:=true > "$OUT/odom2d.log" 2>&1 &
+    --ros-args --params-file "$PIPE/config/odom2d.yaml" -p use_sim_time:=true > "$OUT/odom2d.log" 2>&1 &
 PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler import main; main()" \
-    --ros-args -p in_topic:=fsdsLidar3D -p lidar_z:=0.55 -p use_sim_time:=true \
+    --ros-args --params-file "$PIPE/config/cloud_leveler.yaml" -p in_topic:=fsdsLidar3D -p use_sim_time:=true \
     > "$OUT/cloud_leveler.log" 2>&1 &
 # TFs estaticas do bag inteiro, num unico StaticTransformBroadcaster: um no que
 # nasce no meio do bag (o cartographer novo do modo a) nao recebe com certeza
@@ -244,7 +245,7 @@ ros2 bag record -o "$OUT/v2_tf" /tf /tracked_pose \
 
 echo "=== troca_v2.py (modo $MODO) ==="
 PYTHONPATH="$SLAM_PKG:$PYTHONPATH" python3 -c "from mapping_slam.troca_v2 import main; main()" \
-    --ros-args -p use_sim_time:=true \
+    --ros-args --params-file "$SLAM_PKG/config/troca_v2.yaml" -p use_sim_time:=true \
     -p modo:="$MODO" -p out_dir:="$OUT" \
     -p loc_config_dir:="$CONFIG_DIR" -p loc_config_basename:=fsds_cartographer_localization.lua \
     > "$OUT/troca_v2.log" 2>&1 &

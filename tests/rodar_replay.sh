@@ -91,13 +91,14 @@ python3 "$SCRIPT_DIR/replay/odom_tf_replay.py" --ros-args -p use_sim_time:=true 
     > "$MAPPING_RUN_DIR/odom_tf_replay.log" 2>&1 &
 
 echo "=== odom2d: odometria 2D (so yaw, z=0) da INS para o Cartographer ==="
+# mesmos YAML do run ao vivo (config/ do pacote, no codigo-fonte)
 PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.odom2d import main; main()" \
-    --ros-args -p use_sim_time:=true \
+    --ros-args --params-file "$PIPE/config/odom2d.yaml" -p use_sim_time:=true \
     > "$MAPPING_RUN_DIR/odom2d.log" 2>&1 &
 
 echo "=== cloud_leveler: nuvem crua -> nivelada pelo chao, para o Cartographer ==="
 PYTHONPATH="$PIPE:$PYTHONPATH" python3 -c "from autonomous_vehicle.cloud_leveler import main; main()" \
-    --ros-args -p in_topic:=fsdsLidar3D -p lidar_z:=0.55 -p use_sim_time:=true \
+    --ros-args --params-file "$PIPE/config/cloud_leveler.yaml" -p in_topic:=fsdsLidar3D -p use_sim_time:=true \
     > "$MAPPING_RUN_DIR/cloud_leveler.log" 2>&1 &
 
 echo "=== Cartographer ==="

@@ -12,7 +12,7 @@ A volta incompleta no fim do run nao gera lap_summary: o run_end grava o doo
 final e doo_apos_ultima_volta (ver apos_ultima_volta), para a soma fechar.
 
 Limitacao: o referee so diz o doo ACUMULADO no instante da leitura (10 Hz no
-bridge, GT_FREQUENCY). Um cone derrubado perto da linha de chegada pode cair na
+bridge, gt_hz). Um cone derrubado perto da linha de chegada pode cair na
 volta vizinha.
 """
 

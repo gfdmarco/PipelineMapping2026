@@ -44,6 +44,11 @@ Sentinelas em out_dir: V2_READY, RESTART_REQUEST/RESTARTED (modo a),
 V2_SWITCH_DONE, V2_ERROR (com a mensagem), BAG_ENDED/FINAL_DONE.
 Eventos em out_dir/eventos_v2.jsonl (t_sim e t_wall em cada linha).
 
+Parametros de ajuste da deteccao (far_m, near_m, n_laps, yaw_rate_max_deg_s,
+rate_window_s, hold_s, max_dist_m): config/troca_v2.yaml, carregado pelo
+slam.launch.py; o padrao no codigo e o mesmo valor. As constantes em maiusculas
+abaixo (prazos, porta, PACE_S) sao do protocolo com o Cartographer e ficam aqui.
+
 AO VIVO (rodar_simulacao.sh, sempre; so modo b). Os padroes dos parametros abaixo
 reproduzem o comportamento do replay, que nao muda:
   * ao_vivo:=true  -- a porta nunca morre por um erro ANTES do finish:

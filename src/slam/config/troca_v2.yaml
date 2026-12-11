@@ -1,0 +1,24 @@
+# Parametros de ajuste do troca_v2 (troca_v2.py, A10 v2): deteccao do fim da volta
+# N e da reta onde a troca para localizacao pura acontece. Carregado pelo
+# slam.launch.py (sim.launch.py e replay.launch.py). Os padroes no codigo sao estes
+# mesmos valores: sem o YAML nada muda. O rodar_replay_localizacao.sh sobe o no do
+# codigo-fonte com este mesmo arquivo (src/slam/config/troca_v2.yaml).
+# Fora daqui: modo, out_dir, loc_config_*, ao_vivo, esperar_voltas_carnode e
+# troca_max_s vem do launch (argumentos do slam.launch.py, por cima deste YAML).
+# Double sempre com ponto decimal (8.0, nao 8): o Humble recusa inteiro em double.
+troca_v2:
+  ros__parameters:
+    # fim da volta pela TF map->base_link do Cartographer: afastou mais que far_m da
+    # 1a pose e voltou a menos de near_m; n_laps vezes
+    far_m: 50.0
+    near_m: 5.0
+    # ATENCAO: n_laps, o freeze_after_laps do CarNode (autonomous_vehicle/config/
+    # planner_sim.yaml) e o esperar_voltas_carnode do sim.launch.py tem que andar
+    # JUNTOS (hoje os tres = 3): a troca espera o CarNode congelar o mapa nessa volta.
+    n_laps: 3                    # voltas (inteiro)
+    # reta: |taxa de giro| < yaw_rate_max_deg_s (yaw do /mapping/odom_2d numa janela
+    # de rate_window_s) por hold_s; passou de max_dist_m sem achar, troca assim mesmo
+    yaw_rate_max_deg_s: 8.0      # graus/s
+    rate_window_s: 0.2           # s
+    hold_s: 0.5                  # s
+    max_dist_m: 40.0             # m

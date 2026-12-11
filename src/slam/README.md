@@ -147,7 +147,7 @@ Teste com mock (sem FSDS, `ROS_DOMAIN_ID` isolado, 07/12), passou nos 4 cenário
 
 O caminho do replay (parâmetros padrão) também foi conferido.
 
-**Pendência (resolver antes de outra pista ou do carro real), 08/12:** o reproject forçado do CarNode (commit `5812828`) dispara `REPROJECT_AFTER_FREEZE_S` = 10 s depois do congelamento do mapa. Esse prazo foi escolhido para cobrir a troca e a otimização final do finish.
+**Pendência (resolver antes de outra pista ou do carro real), 08/12:** o reproject forçado do CarNode (commit `5812828`) dispara `reproject_after_freeze_s` = 10 s (parâmetro do CarNode, no `planner_sim.yaml`) depois do congelamento do mapa. Esse prazo foi escolhido para cobrir a troca e a otimização final do finish.
 - O prazo conta do congelamento (lap 3 do CarNode), mas a troca espera uma reta.
 - Nos runs ao vivo de 07/12 (222014 e 224554), a troca veio 0,7–1,0 s depois do congelamento. Depois da troca, os nós da trajetória 0 andaram no máximo 0,05–0,15 m.
 - Numa pista sem reta logo depois da largada, ou com `troca_max_s` grande, a troca pode passar de 10 s. Aí o reproject forçado roda antes do `finish_trajectory`, e a otimização final do finish só chega ao mapa se mover algum nó mais de 0,3 m.
